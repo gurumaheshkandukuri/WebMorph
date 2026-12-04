@@ -1,5 +1,11 @@
 import { z } from 'zod';
-import { TaskTypeSchema, UrgencyBandSchema, type IntentObject, type PlaybookId } from '../types/webmorph';
+import {
+  TaskTypeSchema,
+  UrgencyBandSchema,
+  type ExtractedFilters,
+  type IntentObject,
+  type PlaybookId,
+} from '../types/webmorph';
 
 export const CloudLLMIntentSchema = z.object({
   task_type: TaskTypeSchema,
@@ -45,7 +51,10 @@ Return ONLY valid JSON matching this schema:
   "confidence": number between 0 and 1
 }`;
 
-export async function parseIntentWithCloudLLM(rawText: string): Promise<CloudParseResult> {
+export async function parseIntentWithCloudLLM(
+  rawText: string,
+  entityHints?: ExtractedFilters
+): Promise<CloudParseResult> {
   // Never call LLM APIs directly with client-side keys; route strictly through /api/parse-intent or VITE_LLM_PROXY_URL
   const proxyEndpoint =
     (import.meta.env.VITE_LLM_PROXY_URL as string | undefined) || '/api/parse-intent';
@@ -68,7 +77,7 @@ export async function parseIntentWithCloudLLM(rawText: string): Promise<CloudPar
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       signal: controller.signal,
-      body: JSON.stringify({ intent: rawText, systemPrompt: SYSTEM_PROMPT }),
+      body: JSON.stringify({ intent: rawText, systemPrompt: SYSTEM_PROMPT, entityHints }),
     });
 
     if (!resp.ok) {
@@ -103,6 +112,7 @@ export async function parseIntentWithCloudLLM(rawText: string): Promise<CloudPar
       confidence: Number(validated.confidence.toFixed(2)),
       matched_keywords: ['llm:proxy', `task:${validated.task_type}`],
       playbook_id: playbookId,
+      extracted_filters: entityHints,
     };
 
     return {

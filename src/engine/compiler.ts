@@ -18,6 +18,7 @@ import type {
   WidgetMeta,
 } from '../types/webmorph';
 import { PLAYBOOKS, STEPPER_STEPS } from './playbooks';
+import { parseIntentWithNLP } from './nlpIntentEngine';
 
 // Deterministic FNV-1a 32-bit hash
 export function fnv1aHash(input: string): string {
@@ -40,107 +41,8 @@ export function getUrgencyBand(x: number, previousBand?: UrgencyBand): UrgencyBa
   return 'calm';
 }
 
-const REPORT_KEYWORDS = ['report', 'summary', 'weekly', 'executive', 'board'];
-const INCIDENT_KEYWORDS = ['incident', 'outage', 'down', 'spike', 'p1', 'urgent', 'monitor'];
-const INVESTIGATE_KEYWORDS = ['investigate', 'why', 'failed', 'root cause', 'diagnose', 'failure', 'failures'];
-
-const ENTITY_KEYWORDS: Array<{ kw: string; tag: string }> = [
-  { kw: 'transaction', tag: 'transactions' },
-  { kw: 'failed', tag: 'transactions' },
-  { kw: 'gateway', tag: 'gateway' },
-  { kw: 'paynova', tag: 'gateway' },
-  { kw: 'bluearc', tag: 'gateway' },
-  { kw: 'issuer', tag: 'issuer' },
-  { kw: 'meridian', tag: 'issuer' },
-  { kw: 'merchant', tag: 'merchant' },
-  { kw: 'incident', tag: 'incident' },
-  { kw: 'outage', tag: 'incident' },
-  { kw: 'board', tag: 'board' },
-  { kw: 'weekly', tag: 'board' },
-  { kw: 'error', tag: 'error_code' },
-  { kw: 'timeout', tag: 'error_code' },
-  { kw: 'fraud', tag: 'risk' },
-];
-
 export function parseIntent(rawText: string): IntentObject {
-  const normalized = rawText.trim().toLowerCase().replace(/\s+/g, ' ');
-
-  if (
-    normalized === '' ||
-    normalized === 'reset' ||
-    normalized === 'default' ||
-    normalized === 'default dashboard'
-  ) {
-    return {
-      raw_text: rawText,
-      normalized_text: normalized || 'default',
-      task_type: 'default',
-      entities: [],
-      time_scope: 'today',
-      urgency_level: 'calm',
-      confidence: 1.0,
-      matched_keywords: ['default'],
-      playbook_id: 'DEFAULT',
-    };
-  }
-
-  const reportMatches = REPORT_KEYWORDS.filter((k) => normalized.includes(k));
-  const incidentMatches = INCIDENT_KEYWORDS.filter((k) => normalized.includes(k));
-  const investigateMatches = INVESTIGATE_KEYWORDS.filter((k) => normalized.includes(k));
-
-  const entities = Array.from(
-    new Set(ENTITY_KEYWORDS.filter((e) => normalized.includes(e.kw)).map((e) => e.tag))
-  );
-
-  // S1 > S2 > S3 precedence
-  let playbook_id: PlaybookId = 'AMBIGUOUS';
-  let task_type: IntentObject['task_type'] = 'default';
-  let matched_keywords: string[] = [];
-  let confidence = 0.25;
-
-  if (reportMatches.length > 0) {
-    playbook_id = 'C';
-    task_type = 'report';
-    matched_keywords = reportMatches;
-    confidence = Math.min(0.98, 0.78 + reportMatches.length * 0.08);
-  } else if (incidentMatches.length > 0) {
-    playbook_id = 'B';
-    task_type = 'monitor';
-    matched_keywords = incidentMatches;
-    confidence = Math.min(0.98, 0.8 + incidentMatches.length * 0.07);
-  } else if (investigateMatches.length > 0) {
-    playbook_id = 'A';
-    task_type = 'investigate';
-    matched_keywords = investigateMatches;
-    confidence = Math.min(0.98, 0.8 + investigateMatches.length * 0.07);
-  }
-
-  const time_scope: IntentObject['time_scope'] = normalized.includes('weekly')
-    ? 'weekly'
-    : normalized.includes('live') || playbook_id === 'B'
-    ? 'live'
-    : 'today';
-
-  const urgency_level: UrgencyBand =
-    normalized.includes('p1') || normalized.includes('urgent') || normalized.includes('outage')
-      ? 'critical'
-      : playbook_id === 'B'
-      ? 'high'
-      : playbook_id === 'A'
-      ? 'elevated'
-      : 'calm';
-
-  return {
-    raw_text: rawText,
-    normalized_text: normalized,
-    task_type,
-    entities,
-    time_scope,
-    urgency_level,
-    confidence: Number(confidence.toFixed(2)),
-    matched_keywords,
-    playbook_id,
-  };
+  return parseIntentWithNLP(rawText);
 }
 
 export interface CompileOptions {

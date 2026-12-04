@@ -7,6 +7,7 @@ export const PlanInspectorDrawer: React.FC = () => {
     inspectorOpen,
     trace,
     contextVector,
+    investigationContext,
     hoveredWidgetId,
     determinismResult,
     setInspectorOpen,
@@ -137,6 +138,32 @@ export const PlanInspectorDrawer: React.FC = () => {
               {trace.inputs.parsed_intent.matched_keywords.join(', ') || 'none'} (conf{' '}
               <span className="tabular-nums">{trace.inputs.parsed_intent.confidence}</span>)
             </div>
+            {trace.inputs.parsed_intent.extracted_filters && (
+              <div className="rounded-[4px] border border-[#E3E6EB] bg-[#F5F6F8] p-2 font-mono text-[11px] text-[#0F172A] space-y-0.5">
+                <div className="text-[#475569]">Extracted NLP Entities:</div>
+                <div>
+                  gateways=[{trace.inputs.parsed_intent.extracted_filters.gateways.join(', ') || 'none'}] |
+                  issuers=[{trace.inputs.parsed_intent.extracted_filters.issuers.join(', ') || 'none'}] |
+                  codes=[{trace.inputs.parsed_intent.extracted_filters.error_codes.join(', ') || 'none'}]
+                </div>
+                <div>
+                  merchants=[{trace.inputs.parsed_intent.extracted_filters.merchants.join(', ') || 'none'}] |
+                  rails=[{trace.inputs.parsed_intent.extracted_filters.payment_rails.join(', ') || 'none'}] |
+                  urgency=[{trace.inputs.parsed_intent.extracted_filters.urgency_cues.join(', ') || 'none'}]
+                  {trace.inputs.parsed_intent.extracted_filters.time_hint
+                    ? ` | time="${trace.inputs.parsed_intent.extracted_filters.time_hint}"`
+                    : ''}
+                </div>
+              </div>
+            )}
+            {trace.inputs.parsed_intent.nlp_signals && trace.inputs.parsed_intent.nlp_signals.length > 0 && (
+              <div className="font-mono text-[11px] text-[#475569]">
+                NLP Signals:{' '}
+                {trace.inputs.parsed_intent.nlp_signals
+                  .map((s) => `${s.term}→${s.matched_to}(${s.match_type}:${s.score})`)
+                  .join(', ')}
+              </div>
+            )}
             <div className="font-mono text-[11px] text-[#475569] tabular-nums">
               Viewport: {trace.inputs.context_vector.viewport} | Intent Urgency:{' '}
               {trace.inputs.context_vector.x_intent} | Data Urgency: {trace.inputs.context_vector.x_data} |
@@ -355,6 +382,12 @@ export const PlanInspectorDrawer: React.FC = () => {
             <div className="pt-1 font-mono text-[11px] text-[#0F62FE]">
               Rules fired: {trace.context_state.propagation_rules_fired.join(', ')}
             </div>
+            {investigationContext.cluster.value.refinement_chips.length > 0 && (
+              <div className="pt-1 font-mono text-[11px] text-[#0F172A]">
+                Auto/Active Cluster Filters [{investigationContext.cluster.provenance}]:{' '}
+                {investigationContext.cluster.value.refinement_chips.join(', ')}
+              </div>
+            )}
             <div className="pt-1 font-mono text-[11px] text-[#475569] tabular-nums">
               User Affinity (A):{' '}
               {Object.keys(contextVector.affinity_weights).length === 0

@@ -81,6 +81,7 @@ export const WidgetRenderer: React.FC<WidgetRendererProps> = ({
     setTableViewW09,
     selectTransaction,
     addRefinementChip,
+    clearClusterFilters,
     pinHypothesis,
     confirmDiagnosis,
     selectFocusEvent,
@@ -168,11 +169,56 @@ export const WidgetRenderer: React.FC<WidgetRendererProps> = ({
       }
 
       case 'W02': {
-        const rows = snapshot.transactions
-          .filter((t) => w02Filter === 'ALL' || t.errorCode === w02Filter || t.gateway === w02Filter)
-          .slice(0, size === 'L' ? 8 : 4);
+        const cluster = investigationContext.cluster.value;
+        const hasClusterScope = investigationContext.cluster.provenance !== 'default';
+        const exactScoped = hasClusterScope
+          ? snapshot.transactions.filter((t) => {
+              if (cluster.gateway && t.gateway !== cluster.gateway) return false;
+              if (cluster.issuer && t.issuer !== cluster.issuer) return false;
+              if (cluster.error_code && t.errorCode !== cluster.error_code) return false;
+              if (cluster.merchant && t.merchantName !== cluster.merchant) return false;
+              return true;
+            })
+          : snapshot.transactions;
+        const clusterScoped =
+          hasClusterScope && exactScoped.length === 0
+            ? snapshot.transactions.filter(
+                (t) =>
+                  (cluster.gateway && t.gateway === cluster.gateway) ||
+                  (cluster.issuer && t.issuer === cluster.issuer) ||
+                  (cluster.error_code && t.errorCode === cluster.error_code) ||
+                  (cluster.merchant && t.merchantName === cluster.merchant)
+              )
+            : exactScoped;
+        const scopedTxns = clusterScoped.filter(
+          (t) => w02Filter === 'ALL' || t.errorCode === w02Filter || t.gateway === w02Filter
+        );
+        const rows = scopedTxns.slice(0, size === 'L' ? 8 : 4);
+        const scopedValueInr = scopedTxns.reduce((acc, t) => acc + t.amountInr, 0);
         return (
           <div className="space-y-2.5">
+            {hasClusterScope && cluster.refinement_chips.length > 0 && (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-[4px] border border-[#0F62FE]/25 bg-[#0F62FE]/5 px-2.5 py-1.5 text-[12px]">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="font-medium text-[#0F172A]">Scoped:</span>
+                  {cluster.refinement_chips.map((c) => (
+                    <span
+                      key={c}
+                      className="rounded-full bg-[#FFFFFF] px-2 py-0.5 text-[11px] font-medium text-[#0F62FE] ring-1 ring-[#0F62FE]/30"
+                    >
+                      {c}
+                    </span>
+                  ))}
+                </div>
+                <button
+                  type="button"
+                  onClick={clearClusterFilters}
+                  className="text-[11px] font-medium text-[#475569] hover:text-[#0F172A]"
+                >
+                  Clear
+                </button>
+              </div>
+            )}
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-1">
                 {['ALL', 'GW_TIMEOUT', '91', 'PayNova'].map((f) => (
@@ -191,11 +237,16 @@ export const WidgetRenderer: React.FC<WidgetRendererProps> = ({
                 ))}
               </div>
               <span className="text-[12px] font-medium text-[#475569] tabular-nums whitespace-nowrap">
-                {formatInr(snapshot.failedValueInr)} at risk
+                {formatInr(hasClusterScope ? scopedValueInr : snapshot.failedValueInr)} at risk
               </span>
             </div>
 
             <div className="divide-y divide-[#E3E6EB] rounded-[4px] border border-[#E3E6EB] overflow-hidden">
+              {rows.length === 0 ? (
+                <div className="bg-[#FFFFFF] px-3 py-4 text-center text-[12px] text-[#475569]">
+                  No matching failures in the current scope.
+                </div>
+              ) : null}
               {rows.map((txn) => {
                 const selected = selectedTxnId === txn.id;
                 return (
@@ -409,7 +460,28 @@ export const WidgetRenderer: React.FC<WidgetRendererProps> = ({
       }
 
       case 'W05': {
-        const events = [...snapshot.events].reverse().slice(0, size === 'L' ? 8 : 4);
+        const cluster = investigationContext.cluster.value;
+        const hasScope = investigationContext.cluster.provenance !== 'default';
+        const sortedEvents = [...snapshot.events].reverse();
+        const prioritized = hasScope
+          ? [
+              ...sortedEvents.filter(
+                (ev) =>
+                  (cluster.gateway && ev.entity === cluster.gateway) ||
+                  (cluster.issuer && ev.entity === cluster.issuer) ||
+                  (cluster.merchant && ev.entity === cluster.merchant)
+              ),
+              ...sortedEvents.filter(
+                (ev) =>
+                  !(
+                    (cluster.gateway && ev.entity === cluster.gateway) ||
+                    (cluster.issuer && ev.entity === cluster.issuer) ||
+                    (cluster.merchant && ev.entity === cluster.merchant)
+                  )
+              ),
+            ]
+          : sortedEvents;
+        const events = prioritized.slice(0, size === 'L' ? 8 : 4);
         const focusId = investigationContext.focus_event.value?.id;
         return (
           <div className="space-y-1.5">

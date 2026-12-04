@@ -13,6 +13,7 @@ import {
 import type {
   ClusterSelection,
   ContextVector,
+  ExtractedFilters,
   HypothesisId,
   HypothesisResult,
   InvestigationContext,
@@ -249,6 +250,117 @@ function buildInitialInvestigationContext(playhead: PlayheadId): InvestigationCo
   };
 }
 
+function applyExtractedFiltersToContext(
+  prevCtx: InvestigationContext,
+  playhead: PlayheadId,
+  extracted?: ExtractedFilters
+): InvestigationContext {
+  const hasEntities = Boolean(
+    extracted &&
+      (extracted.gateways.length > 0 ||
+        extracted.issuers.length > 0 ||
+        extracted.error_codes.length > 0 ||
+        extracted.merchants.length > 0 ||
+        extracted.payment_rails.length > 0)
+  );
+
+  if (!hasEntities && !extracted?.time_hint) {
+    return prevCtx.cluster.provenance === 'auto'
+      ? buildInitialInvestigationContext(playhead)
+      : prevCtx;
+  }
+
+  const snapshot = getPlayheadSnapshot(playhead);
+  const nextVersion = prevCtx.version + 1;
+  const gateway = extracted?.gateways[0];
+  const issuer = extracted?.issuers[0];
+  const error_code = extracted?.error_codes[0];
+  const merchant = extracted?.merchants[0];
+  const chips = Array.from(
+    new Set([
+      ...(extracted?.gateways ?? []),
+      ...(extracted?.issuers ?? []),
+      ...(extracted?.error_codes ?? []),
+      ...(extracted?.merchants ?? []),
+      ...(extracted?.payment_rails ?? []),
+    ])
+  );
+
+  const matchingTxns = snapshot.transactions.filter((t) => {
+    if (gateway && t.gateway !== gateway) return false;
+    if (issuer && t.issuer !== issuer) return false;
+    if (error_code && t.errorCode !== error_code) return false;
+    if (merchant && t.merchantName !== merchant) return false;
+    return true;
+  });
+
+  const nextCluster: ClusterSelection = {
+    ...prevCtx.cluster.value,
+    id: hasEntities ? 'CLU-NLP-AUTO' : prevCtx.cluster.value.id,
+    label: hasEntities ? chips.join(' · ') : prevCtx.cluster.value.label,
+    gateway,
+    issuer,
+    error_code,
+    merchant,
+    refinement_chips: chips,
+    failure_count: hasEntities ? matchingTxns.length : prevCtx.cluster.value.failure_count,
+    failed_value_inr: hasEntities
+      ? matchingTxns.reduce((acc, t) => acc + t.amountInr, 0)
+      : prevCtx.cluster.value.failed_value_inr,
+  };
+
+  const nextHyp = hasEntities ? evaluateHypothesis(snapshot, nextCluster) : prevCtx.hypothesis.value;
+  const nextRes = hasEntities
+    ? deriveResolutionDraft(nextHyp, nextCluster, prevCtx.step2_skipped, prevCtx.diagnosis_confirmed, false)
+    : prevCtx.resolution_draft.value;
+
+  const nextBase = {
+    ...prevCtx,
+    version: nextVersion,
+    cluster: hasEntities
+      ? {
+          value: nextCluster,
+          provenance: 'auto' as const,
+          stale: false,
+          updated_at_version: nextVersion,
+        }
+      : prevCtx.cluster,
+    time_window: extracted?.time_hint
+      ? {
+          value: {
+            label: `${extracted.time_hint} (to ${playhead})`,
+            start: prevCtx.time_window.value.start,
+            end: playhead,
+          },
+          provenance: 'auto' as const,
+          stale: false,
+          updated_at_version: nextVersion,
+        }
+      : prevCtx.time_window,
+    hypothesis: hasEntities
+      ? {
+          value: nextHyp,
+          provenance: 'auto' as const,
+          stale: false,
+          updated_at_version: nextVersion,
+        }
+      : prevCtx.hypothesis,
+    resolution_draft: hasEntities
+      ? {
+          value: nextRes,
+          provenance: 'auto' as const,
+          stale: false,
+          updated_at_version: nextVersion,
+        }
+      : prevCtx.resolution_draft,
+  };
+
+  return {
+    ...nextBase,
+    hash: fnv1aHash(JSON.stringify(nextBase)),
+  };
+}
+
 const DEFAULT_CONTEXT_VECTOR: ContextVector = {
   viewport: 'desktop',
   pointer_type: 'mouse',
@@ -300,6 +412,7 @@ interface WebMorphState {
   selectTransaction: (txnId: string | null) => void;
   selectCluster: (cluster: Partial<ClusterSelection>, provenance?: 'user' | 'auto') => void;
   addRefinementChip: (chip: string, gateway?: string, issuer?: string, errorCode?: string) => void;
+  clearClusterFilters: () => void;
   pinHypothesis: (hypId: HypothesisId) => void;
   confirmDiagnosis: () => void;
   selectFocusEvent: (event: { id: string; time: string; title: string } | null) => void;
@@ -411,9 +524,14 @@ export const useWebMorphStore = create<WebMorphState>((set, get) => {
         urgency_band: getUrgencyBand(Math.max(x_intent, get().contextVector.x_data)),
         active_step: parsed.playbook_id === 'A' ? 0 : get().contextVector.active_step,
       };
-      recompile(text, nextVec, get().investigationContext, trigger);
+      const nextInvCtx = applyExtractedFiltersToContext(
+        get().investigationContext,
+        nextVec.playhead,
+        parsed.extracted_filters
+      );
+      recompile(text, nextVec, nextInvCtx, trigger);
 
-      if (parsed.playbook_id !== 'AMBIGUOUS') {
+      if (parsed.playbook_id !== 'AMBIGUOUS' && parsed.confidence >= 0.6) {
         saveIntentCacheEntry({
           normalized_intent: parsed.normalized_text,
           playbook_id: parsed.playbook_id,
@@ -421,8 +539,8 @@ export const useWebMorphStore = create<WebMorphState>((set, get) => {
           cached_at: new Date().toISOString(),
         });
       } else if (text.trim().length > 0) {
-        // Tier 2 Cloud LLM fallback when Tier 1 local rules return AMBIGUOUS
-        void parseIntentWithCloudLLM(text).then((res) => {
+        // Tier 2 Cloud LLM fallback when Tier 1 local NLP returns AMBIGUOUS or confidence < 0.60
+        void parseIntentWithCloudLLM(text, parsed.extracted_filters).then((res) => {
           if (!res.intent || get().intentText !== text) return;
           const llmIntent = res.intent;
           const llmXIntent =
@@ -656,6 +774,12 @@ export const useWebMorphStore = create<WebMorphState>((set, get) => {
         },
         'user'
       );
+    },
+
+    clearClusterFilters: () => {
+      const resetCtx = buildInitialInvestigationContext(get().contextVector.playhead);
+      set({ investigationContext: resetCtx, selectedTxnId: null });
+      recompile(get().intentText, get().contextVector, resetCtx, 'clear_cluster_filters');
     },
 
     pinHypothesis: (hypId) => {

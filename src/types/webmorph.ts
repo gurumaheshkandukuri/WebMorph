@@ -100,6 +100,26 @@ export type WidgetMeta = z.infer<typeof WidgetMetaSchema>;
 // Intent & Playbook Schemas
 // ============================================================================
 
+export const ExtractedFiltersSchema = z.object({
+  gateways: z.array(z.string()),
+  issuers: z.array(z.string()),
+  error_codes: z.array(z.string()),
+  merchants: z.array(z.string()),
+  payment_rails: z.array(z.string()),
+  urgency_cues: z.array(z.string()),
+  time_hint: z.string().optional(),
+});
+export type ExtractedFilters = z.infer<typeof ExtractedFiltersSchema>;
+
+export const NlpSignalSchema = z.object({
+  term: z.string(),
+  matched_to: z.string(),
+  playbook: PlaybookIdSchema,
+  match_type: z.enum(['exact', 'synonym', 'fuzzy', 'pos_pattern']),
+  score: z.number().min(0).max(1),
+});
+export type NlpSignal = z.infer<typeof NlpSignalSchema>;
+
 export const IntentObjectSchema = z.object({
   raw_text: z.string(),
   normalized_text: z.string(),
@@ -110,6 +130,8 @@ export const IntentObjectSchema = z.object({
   confidence: z.number().min(0).max(1),
   matched_keywords: z.array(z.string()),
   playbook_id: PlaybookIdSchema,
+  extracted_filters: ExtractedFiltersSchema.optional(),
+  nlp_signals: z.array(NlpSignalSchema).optional(),
 });
 export type IntentObject = z.infer<typeof IntentObjectSchema>;
 

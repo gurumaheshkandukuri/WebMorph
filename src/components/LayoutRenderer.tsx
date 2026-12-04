@@ -41,6 +41,7 @@ export const LayoutRenderer: React.FC = () => {
     selectTransaction,
     setParkedTrayOpen,
     setInspectorOpen,
+    clearClusterFilters,
     exitWorkflow,
   } = useWebMorphStore();
 
@@ -351,6 +352,24 @@ export const LayoutRenderer: React.FC = () => {
               <span className="rounded-full border border-[#BBF7D0] bg-[#DCFCE7] px-2.5 py-0.5 text-[#166534]">
                 Diagnosis: {HYPOTHESIS_PLAIN_NAMES[investigationContext.hypothesis.value.id]}
               </span>
+              {investigationContext.cluster.value.refinement_chips.map((chip) => (
+                <span
+                  key={chip}
+                  data-testid="wm-context-filter-chip"
+                  className="rounded-full border border-[#0F62FE]/30 bg-[#0F62FE]/10 px-2.5 py-0.5 font-medium text-[#0F62FE]"
+                >
+                  Filter: {chip}
+                </span>
+              ))}
+              {investigationContext.cluster.provenance !== 'default' && (
+                <button
+                  type="button"
+                  onClick={clearClusterFilters}
+                  className="rounded-[4px] border border-[#E3E6EB] bg-[#FFFFFF] px-2 py-0.5 text-[11px] font-medium text-[#475569] hover:text-[#0F172A]"
+                >
+                  Clear filters
+                </button>
+              )}
             </div>
 
             {/* Inherited Values Banner */}
