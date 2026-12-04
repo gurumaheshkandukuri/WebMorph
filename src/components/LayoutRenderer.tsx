@@ -1,10 +1,10 @@
 import React, { useEffect, useState } from 'react';
+import { ChevronDown, ChevronUp } from 'lucide-react';
 import { formatInr, getPlayheadSnapshot } from '../data/mockDataset';
 import { WIDGET_MAP } from '../data/widgetRegistry';
 import { STEPPER_STEPS } from '../engine/playbooks';
 import { useWebMorphStore } from '../store/useWebMorphStore';
 import type { SlotAssignment } from '../types/webmorph';
-import { ChevronDownMark, ChevronUpMark } from './GeometricIcons';
 import { WidgetRenderer } from './widgets/WidgetRenderer';
 
 export const LayoutRenderer: React.FC = () => {
@@ -562,7 +562,7 @@ export const LayoutRenderer: React.FC = () => {
               <span>
                 5. Appendix ({plan.arrangement.collapsed_chips.length} collapsed widgets)
               </span>
-              {appendixOpen ? <ChevronUpMark className="h-3.5 w-3.5" /> : <ChevronDownMark className="h-3.5 w-3.5" />}
+              {appendixOpen ? <ChevronUp className="h-4 w-4" strokeWidth={1.5} /> : <ChevronDown className="h-4 w-4" strokeWidth={1.5} />}
             </button>
             {appendixOpen && (
               <div className="mt-3 grid grid-cols-1 md:grid-cols-3 gap-3">
@@ -604,7 +604,7 @@ export const LayoutRenderer: React.FC = () => {
           <span className="tabular-nums">
             Hidden Widgets ({plan.arrangement.parked.length} available to restore)
           </span>
-          {parkedTrayOpen ? <ChevronUpMark className="h-3.5 w-3.5" /> : <ChevronDownMark className="h-3.5 w-3.5" />}
+          {parkedTrayOpen ? <ChevronUp className="h-4 w-4" strokeWidth={1.5} /> : <ChevronDown className="h-4 w-4" strokeWidth={1.5} />}
         </button>
 
         {parkedTrayOpen && (

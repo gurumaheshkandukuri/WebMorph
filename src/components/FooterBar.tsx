@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
+import { CheckCircle2, X } from 'lucide-react';
 import { useWebMorphStore } from '../store/useWebMorphStore';
-import { CloseMark } from './GeometricIcons';
 
 export const FooterBar: React.FC = () => {
   const { contextVector } = useWebMorphStore();
@@ -8,27 +8,30 @@ export const FooterBar: React.FC = () => {
 
   return (
     <>
-      <footer className="mt-8 border-t border-[#D6D2C8] bg-[#EFECE6] text-[11px] text-[#52504A]">
-        <div className="mx-auto max-w-[1600px] px-4 py-2.5 flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-3 tabular-nums">
-            <span className="font-semibold text-[#141413]">WebMorph Operations</span>
-            <span className="text-[#1B5E3A] font-medium">System Ready</span>
-            <span>Active Window: {contextVector.playhead} IST</span>
+      <footer className="mt-10 border-t border-[#E3E6EB] bg-[#FFFFFF] text-[12px] text-[#475569]">
+        <div className="mx-auto max-w-[1600px] px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-4 tabular-nums">
+            <span className="font-semibold text-[#0F172A]">WebMorph Operations</span>
+            <span className="inline-flex items-center gap-1.5 text-[#166534] font-medium">
+              <CheckCircle2 className="h-3.5 w-3.5" strokeWidth={1.5} />
+              System ready
+            </span>
+            <span>Scenario time: {contextVector.playhead} IST</span>
           </div>
           <div className="flex items-center gap-4">
             <button
               type="button"
               onClick={() => setPolicyModal('terms')}
-              className="underline underline-offset-2 hover:text-[#141413]"
+              className="hover:text-[#0F172A] underline underline-offset-2"
             >
-              Terms of Service
+              Terms of service
             </button>
             <button
               type="button"
               onClick={() => setPolicyModal('privacy')}
-              className="underline underline-offset-2 hover:text-[#141413]"
+              className="hover:text-[#0F172A] underline underline-offset-2"
             >
-              Privacy Policy
+              Privacy policy
             </button>
           </div>
         </div>
@@ -36,51 +39,51 @@ export const FooterBar: React.FC = () => {
 
       {policyModal && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#141413]/70 p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F172A]/40 p-4"
           role="dialog"
           aria-modal="true"
           aria-labelledby="policy-modal-title"
         >
-          <div className="w-full max-w-lg rounded-[2px] border border-[#141413] bg-[#F6F5F1] p-5 text-[#141413]">
-            <div className="flex items-center justify-between border-b border-[#D6D2C8] pb-2.5">
-              <h3 id="policy-modal-title" className="text-sm font-semibold">
-                {policyModal === 'terms' ? 'Terms of Service' : 'Privacy Policy'}
+          <div className="w-full max-w-lg rounded-[8px] bg-[#FFFFFF] ring-1 ring-[#E3E6EB] p-5 text-[#0F172A]">
+            <div className="flex items-center justify-between border-b border-[#E3E6EB] pb-3">
+              <h3 id="policy-modal-title" className="text-[16px] font-semibold">
+                {policyModal === 'terms' ? 'Terms of service' : 'Privacy policy'}
               </h3>
               <button
                 type="button"
                 onClick={() => setPolicyModal(null)}
                 aria-label="Close policy dialog"
-                className="rounded-[2px] border border-[#D6D2C8] bg-[#EFECE6] p-1 hover:bg-[#E5E0D5]"
+                className="rounded-[4px] p-1 text-[#475569] hover:bg-[#F5F6F8] hover:text-[#0F172A]"
               >
-                <CloseMark className="h-3.5 w-3.5" />
+                <X className="h-4 w-4" strokeWidth={1.5} />
               </button>
             </div>
-            <div className="mt-3 space-y-2 text-xs text-[#52504A] leading-relaxed">
+            <div className="mt-3 space-y-2.5 text-[14px] text-[#475569] leading-relaxed max-w-[65ch]">
               {policyModal === 'terms' ? (
                 <>
                   <p>
-                    WebMorph provides deterministic operational layout compilation and simulated payment-gateway diagnostics for Milestone 1 evaluation.
+                    WebMorph provides deterministic operational layout compilation and simulated payment-gateway diagnostics for demonstration and evaluation.
                   </p>
                   <p>
-                    All mutating controls (*) require explicit operator confirmation and remain disabled in read-only Executive Report mode.
+                    All actions that modify operational state require explicit operator confirmation and remain disabled in read-only Executive Report mode.
                   </p>
                 </>
               ) : (
                 <>
                   <p>
-                    WebMorph Milestone 1 runs locally in your browser using a seeded synthetic dataset. No external telemetry, tracking cookies, or PII are transmitted.
+                    WebMorph runs locally in your browser using a seeded synthetic dataset. No external telemetry, tracking cookies, or personal data are transmitted.
                   </p>
                   <p>
-                    Investigation context versions and affinity weights remain strictly in local client memory during your session.
+                    Investigation context versions and widget preferences remain strictly in local browser storage during your session.
                   </p>
                 </>
               )}
             </div>
-            <div className="mt-4 flex justify-end">
+            <div className="mt-5 flex justify-end">
               <button
                 type="button"
                 onClick={() => setPolicyModal(null)}
-                className="rounded-[2px] border border-[#141413] bg-[#141413] px-3 py-1 text-xs font-medium text-[#F6F5F1]"
+                className="rounded-[4px] bg-[#0F62FE] px-3.5 py-1.5 text-[13px] font-medium text-[#FFFFFF] hover:bg-[#0353E9]"
               >
                 Close
               </button>

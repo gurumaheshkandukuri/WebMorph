@@ -1,6 +1,6 @@
 import React from 'react';
+import { X } from 'lucide-react';
 import { useWebMorphStore } from '../store/useWebMorphStore';
-import { CloseMark } from './GeometricIcons';
 
 export const PlanInspectorDrawer: React.FC = () => {
   const {
@@ -61,7 +61,7 @@ export const PlanInspectorDrawer: React.FC = () => {
           aria-label="Close Plan Inspector"
           className="rounded-[2px] border border-[#D6D2C8] bg-[#F6F5F1] p-1.5 text-[#141413] hover:border-[#141413]"
         >
-          <CloseMark className="h-3.5 w-3.5" />
+          <X className="h-4 w-4" strokeWidth={1.5} />
         </button>
       </div>
 
