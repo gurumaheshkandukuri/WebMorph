@@ -1,5 +1,11 @@
 import Fuse from 'fuse.js';
 import nlp from 'compromise';
+import {
+  computeMatchRanges,
+  rankFuzzyMatches,
+  scoreFuzzyPair,
+  type FuzzyMatchResult,
+} from './fuzzyMatcher';
 import type {
   ExtractedFilters,
   IntentObject,
@@ -213,6 +219,55 @@ function hasWholePhrase(text: string, phrase: string): boolean {
   return re.test(text);
 }
 
+const BM25_PROTOTYPES: Array<{
+  playbook: 'A' | 'B' | 'C';
+  utterance: string;
+}> = [
+  { playbook: 'A', utterance: 'customers cannot complete checkout payments' },
+  { playbook: 'A', utterance: 'banks are rejecting cards and transactions' },
+  { playbook: 'A', utterance: 'why are payments failing or timing out' },
+  { playbook: 'A', utterance: 'trace root cause of issuer declines' },
+  { playbook: 'B', utterance: 'live war room active outage status' },
+  { playbook: 'B', utterance: 'monitor ongoing p1 incident triage' },
+  { playbook: 'B', utterance: 'track live spike and alert stream' },
+  { playbook: 'C', utterance: 'numbers and metrics for leadership' },
+  { playbook: 'C', utterance: 'executive briefing deck for board' },
+  { playbook: 'C', utterance: 'weekly payment performance summary' },
+];
+
+function scoreBm25Prototypes(normalized: string): Record<'A' | 'B' | 'C', number> {
+  const stopWords = new Set(['the', 'for', 'and', 'are', 'with', 'that', 'this', 'from', 'into']);
+  const qTokens = Array.from(
+    new Set(
+      normalized
+        .replace(/[^a-z0-9\s]/g, ' ')
+        .split(/\s+/)
+        .filter((t) => t.length >= 3 && !stopWords.has(t))
+    )
+  );
+  const scores: Record<'A' | 'B' | 'C', number> = { A: 0, B: 0, C: 0 };
+  if (qTokens.length === 0) return scores;
+
+  for (const proto of BM25_PROTOTYPES) {
+    const pTokens = proto.utterance.split(/\s+/);
+    const matchedProto = new Set<string>();
+    for (const qt of qTokens) {
+      const match = pTokens.find(
+        (pt) =>
+          !matchedProto.has(pt) &&
+          (pt === qt || (qt.length >= 5 && scoreFuzzyPair(qt, pt).score >= 0.88))
+      );
+      if (match) matchedProto.add(match);
+    }
+    const hits = matchedProto.size;
+    if (hits >= 2) {
+      const sim = (hits * 1.4) / (pTokens.length * 0.45 + hits);
+      scores[proto.playbook] = Math.max(scores[proto.playbook], Number(Math.min(0.92, sim * 0.96).toFixed(2)));
+    }
+  }
+  return scores;
+}
+
 export function extractEntitiesFromQuery(rawText: string, normalized: string): ExtractedFilters {
   const gateways = new Set<string>();
   const issuers = new Set<string>();
@@ -220,8 +275,18 @@ export function extractEntitiesFromQuery(rawText: string, normalized: string): E
   const merchants = new Set<string>();
   const payment_rails = new Set<string>();
   const urgency_cues = new Set<string>();
+  const excluded_gateways = new Set<string>();
+  const excluded_issuers = new Set<string>();
+  const excluded_error_codes = new Set<string>();
+  const corrections: string[] = [];
 
-  const addByKind = (entry: EntityLexiconEntry) => {
+  const addByKind = (entry: EntityLexiconEntry, negated = false) => {
+    if (negated) {
+      if (entry.kind === 'gateway') excluded_gateways.add(entry.canonical);
+      else if (entry.kind === 'issuer') excluded_issuers.add(entry.canonical);
+      else if (entry.kind === 'error_code') excluded_error_codes.add(entry.canonical);
+      return;
+    }
     if (entry.kind === 'gateway') gateways.add(entry.canonical);
     else if (entry.kind === 'issuer') issuers.add(entry.canonical);
     else if (entry.kind === 'error_code') error_codes.add(entry.canonical);
@@ -229,31 +294,77 @@ export function extractEntitiesFromQuery(rawText: string, normalized: string): E
     else if (entry.kind === 'payment_rail') payment_rails.add(entry.canonical);
   };
 
-  // 1. Exact phrase matching against ENTITY_LEXICON
-  for (const entry of ENTITY_LEXICON) {
-    if (hasWholePhrase(normalized, entry.alias)) {
-      addByKind(entry);
+  // 0. Negation / exclusion clauses (e.g. "without PayNova", "exclude code 91", "not Meridian")
+  const negationRanges: Array<[number, number]> = [];
+  const negRegex = /\b(?:without|exclude|excluding|except|not|non-)\s+([a-z0-9_\s-]{2,28}?)(?=\s+(?:and|or|since|last|between|amount|latency|failures?|declines?)|$|[.,?])/gi;
+  let negMatch: RegExpExecArray | null;
+  while ((negMatch = negRegex.exec(normalized)) !== null) {
+    negationRanges.push([negMatch.index, negMatch.index + negMatch[0].length]);
+    const clause = negMatch[1].trim();
+    for (const entry of ENTITY_LEXICON) {
+      if (hasWholePhrase(clause, entry.alias)) {
+        addByKind(entry, true);
+      }
+    }
+    if (/(?:^|\s)(?:code|err|error)?\s*91(?:\s|$)/i.test(clause)) {
+      excluded_error_codes.add('91');
     }
   }
 
-  // Standalone numeric code 91/05/51 without % sign
-  if (/(?:^|\s)(?:code|err|error)?\s*91(?:\s|$|[?.,!])/i.test(normalized)) {
+  const isInsideNegation = (phrase: string): boolean => {
+    const idx = normalized.indexOf(phrase.toLowerCase());
+    if (idx === -1) return false;
+    return negationRanges.some(([s, e]) => idx >= s && idx < e);
+  };
+
+  // 1. Exact phrase matching against ENTITY_LEXICON (respecting negations)
+  for (const entry of ENTITY_LEXICON) {
+    if (hasWholePhrase(normalized, entry.alias) && !isInsideNegation(entry.alias)) {
+      addByKind(entry, false);
+    }
+  }
+
+  // Standalone numeric code 91 without % sign (respecting negations)
+  if (/(?:^|\s)(?:code|err|error)?\s*91(?:\s|$|[?.,!])/i.test(normalized) && !excluded_error_codes.has('91')) {
     error_codes.add('91');
   }
 
-  // 2. Token + bigram Fuse.js fuzzy matching for typo tolerance (e.g. "PayNva", "Meridan")
+  // 2. Ensemble fuzzy matching (Fuse.js + Damerau-Levenshtein + Jaro-Winkler + Phonetic)
   const tokens = normalized
     .replace(/[^a-z0-9_\s-]/g, ' ')
     .split(/\s+/)
-    .filter((t) => t.length >= 5);
+    .filter((t) => t.length >= 4);
   const bigrams: string[] = [];
   for (let i = 0; i < tokens.length - 1; i++) {
     bigrams.push(`${tokens[i]} ${tokens[i + 1]}`);
   }
+  const fuzzyEligible = ENTITY_LEXICON.filter((e) => e.fuzzyAllowed);
   for (const candidate of [...tokens, ...bigrams]) {
-    const hits = entityFuse.search(candidate, { limit: 1 });
-    if (hits.length > 0 && (hits[0].score ?? 1) <= 0.32) {
-      addByKind(hits[0].item);
+    if (isInsideNegation(candidate)) continue;
+    const fuseHits = entityFuse.search(candidate, { limit: 1 });
+    if (fuseHits.length > 0 && (fuseHits[0].score ?? 1) <= 0.32) {
+      const item = fuseHits[0].item;
+      addByKind(item, false);
+      if (candidate !== item.alias && !corrections.includes(item.canonical)) {
+        corrections.push(item.canonical);
+      }
+      continue;
+    }
+    // Check Damerau-Levenshtein / Jaro-Winkler / Phonetic ensemble
+    let bestEntry: EntityLexiconEntry | null = null;
+    let bestScore = 0;
+    for (const entry of fuzzyEligible) {
+      const { score } = scoreFuzzyPair(candidate, entry.alias);
+      if (score >= 0.78 && score > bestScore) {
+        bestScore = score;
+        bestEntry = entry;
+      }
+    }
+    if (bestEntry) {
+      addByKind(bestEntry, false);
+      if (candidate !== bestEntry.alias && !corrections.includes(bestEntry.canonical)) {
+        corrections.push(bestEntry.canonical);
+      }
     }
   }
 
@@ -264,8 +375,22 @@ export function extractEntitiesFromQuery(rawText: string, normalized: string): E
     }
   }
 
-  // 4. Time hint extraction (e.g. "since 11am", "last 1h", "this morning")
-  const timeMatch = rawText.match(/\b(since\s+\d{1,2}(?::\d{2})?\s*(?:am|pm)?|last\s+\d+\s*(?:m|min|h|hr|hours?|days?)|this\s+morning)\b/i);
+  // 4. Numeric thresholds (e.g. "amount > 5000", "over ₹5000", "latency > 1000ms")
+  const amountMatch = rawText.match(
+    /\b(?:amount|value)\s*(?:>|>=|over|above)?\s*₹?\s*(\d{3,7})\b|(?:over|above|>)\s*₹?\s*(\d{3,7})\b/i
+  );
+  const latencyMatch = rawText.match(
+    /\b(?:latency)\s*(?:>|>=|slower than|above)?\s*(\d{3,5})\s*ms\b|(?:slower than|>)\s*(\d{3,5})\s*ms\b/i
+  );
+
+  // 5. Time hint extraction (e.g. "since 11am", "last 2 hours", "between 10am and 11:30", "this morning")
+  const timeMatch = rawText.match(
+    /\b(between\s+\d{1,2}(?::\d{2})?\s*(?:am|pm)?\s+and\s+\d{1,2}(?::\d{2})?\s*(?:am|pm)?|since\s+\d{1,2}(?::\d{2})?\s*(?:am|pm)?|last\s+\d+\s*(?:m|min|h|hr|hours?|days?)|this\s+morning)\b/i
+  );
+
+  for (const g of excluded_gateways) gateways.delete(g);
+  for (const iss of excluded_issuers) issuers.delete(iss);
+  for (const ec of excluded_error_codes) error_codes.delete(ec);
 
   return {
     gateways: Array.from(gateways),
@@ -274,6 +399,13 @@ export function extractEntitiesFromQuery(rawText: string, normalized: string): E
     merchants: Array.from(merchants),
     payment_rails: Array.from(payment_rails),
     urgency_cues: Array.from(urgency_cues),
+    excluded_gateways: excluded_gateways.size > 0 ? Array.from(excluded_gateways) : undefined,
+    excluded_issuers: excluded_issuers.size > 0 ? Array.from(excluded_issuers) : undefined,
+    excluded_error_codes:
+      excluded_error_codes.size > 0 ? Array.from(excluded_error_codes) : undefined,
+    min_amount_inr: amountMatch ? Number(amountMatch[1] ?? amountMatch[2]) : undefined,
+    min_latency_ms: latencyMatch ? Number(latencyMatch[1] ?? latencyMatch[2]) : undefined,
+    spell_correction: corrections.length > 0 ? corrections.join(', ') : undefined,
     time_hint: timeMatch ? timeMatch[1] : undefined,
   };
 }
@@ -397,6 +529,21 @@ export function parseIntentWithNLP(rawText: string): IntentObject {
     }
   }
 
+  // 3b. BM25 utterance prototype similarity for zero-keyword paraphrases
+  const bm25 = scoreBm25Prototypes(normalized);
+  for (const pb of ['A', 'B', 'C'] as const) {
+    if (bm25[pb] >= 0.45 && scores[pb] < 0.6) {
+      scores[pb] = Math.max(scores[pb], bm25[pb]);
+      signals.push({
+        term: 'semantic_phrase',
+        matched_to: `bm25_playbook_${pb}`,
+        playbook: pb,
+        match_type: 'bm25_prototype',
+        score: bm25[pb],
+      });
+    }
+  }
+
   // 4. Domain entity presence or TXN- ID reinforces Investigation (A) if no Report/Incident cues dominate
   const txnIdMatch = rawText.match(/\b(txn-[a-z0-9-]*)\b/i);
   if (txnIdMatch) {
@@ -414,7 +561,10 @@ export function parseIntentWithNLP(rawText: string): IntentObject {
     extracted_filters.gateways.length +
     extracted_filters.issuers.length +
     extracted_filters.error_codes.length +
-    extracted_filters.merchants.length;
+    extracted_filters.merchants.length +
+    (extracted_filters.excluded_gateways?.length ?? 0) +
+    (extracted_filters.excluded_issuers?.length ?? 0) +
+    (extracted_filters.excluded_error_codes?.length ?? 0);
   if (entityCount > 0 && scores.C < 0.45 && scores.B < 0.45) {
     const entityBoost = Math.max(0.64, Math.min(0.85, entityCount * 0.34));
     scores.A += entityBoost;
@@ -527,6 +677,9 @@ export interface TypeaheadSuggestion {
   query: string;
   playbookLabel: 'Investigate' | 'Monitor Incident' | 'Executive Report';
   description: string;
+  matchedRanges?: Array<[number, number]>;
+  matchMethod?: FuzzyMatchResult<TypeaheadSuggestion>['method'];
+  didYouMean?: string;
 }
 
 const TYPEAHEAD_CATALOG: TypeaheadSuggestion[] = [
@@ -731,26 +884,45 @@ export function getTypeaheadSuggestions(query: string): TypeaheadSuggestion[] {
       query: upper,
       playbookLabel: 'Investigate',
       description: `Open investigation and filter failed transactions matching ${upper}`,
+      matchedRanges: computeMatchRanges(`Transaction ${upper}`, upper),
+      matchMethod: 'prefix',
     });
   }
 
-  const qLower = trimmed.toLowerCase();
-  for (const item of TYPEAHEAD_CATALOG) {
-    if (
-      item.label.toLowerCase().includes(qLower) ||
-      item.query.toLowerCase().includes(qLower)
-    ) {
-      if (!seen.has(item.id)) {
-        seen.add(item.id);
-        results.push(item);
-      }
+  // 1. Multi-algorithm fuzzy ranking (Exact, Prefix, Damerau-Levenshtein, Jaro-Winkler, Phonetic)
+  const ensembleHits = rankFuzzyMatches(
+    trimmed,
+    TYPEAHEAD_CATALOG,
+    (item) => [item.label, item.query, item.category],
+    0.66,
+    6
+  );
+
+  for (const hit of ensembleHits) {
+    if (!seen.has(hit.item.id)) {
+      seen.add(hit.item.id);
+      const isCorrection =
+        hit.method !== 'exact' &&
+        hit.method !== 'prefix' &&
+        !hit.item.label.toLowerCase().includes(trimmed.toLowerCase());
+      results.push({
+        ...hit.item,
+        matchedRanges: hit.matchedRanges,
+        matchMethod: hit.method,
+        didYouMean: isCorrection ? hit.item.label : undefined,
+      });
     }
   }
 
+  // 2. Fuse.js fallback for multi-word description matches
   for (const hit of typeaheadFuse.search(trimmed, { limit: 6 })) {
     if (!seen.has(hit.item.id)) {
       seen.add(hit.item.id);
-      results.push(hit.item);
+      results.push({
+        ...hit.item,
+        matchedRanges: computeMatchRanges(hit.item.label, trimmed),
+        matchMethod: 'jaro_winkler',
+      });
     }
   }
 

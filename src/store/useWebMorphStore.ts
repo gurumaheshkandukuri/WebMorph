@@ -261,7 +261,12 @@ function applyExtractedFiltersToContext(
         extracted.issuers.length > 0 ||
         extracted.error_codes.length > 0 ||
         extracted.merchants.length > 0 ||
-        extracted.payment_rails.length > 0)
+        extracted.payment_rails.length > 0 ||
+        (extracted.excluded_gateways?.length ?? 0) > 0 ||
+        (extracted.excluded_issuers?.length ?? 0) > 0 ||
+        (extracted.excluded_error_codes?.length ?? 0) > 0 ||
+        extracted.min_amount_inr !== undefined ||
+        extracted.min_latency_ms !== undefined)
   );
 
   if (!hasEntities && !extracted?.time_hint) {
@@ -283,14 +288,24 @@ function applyExtractedFiltersToContext(
       ...(extracted?.error_codes ?? []),
       ...(extracted?.merchants ?? []),
       ...(extracted?.payment_rails ?? []),
+      ...(extracted?.excluded_gateways ?? []).map((g) => `Not ${g}`),
+      ...(extracted?.excluded_issuers ?? []).map((i) => `Not ${i}`),
+      ...(extracted?.excluded_error_codes ?? []).map((c) => `Not ${c}`),
+      ...(extracted?.min_amount_inr !== undefined ? [`Amount > ₹${extracted.min_amount_inr}`] : []),
+      ...(extracted?.min_latency_ms !== undefined ? [`Latency > ${extracted.min_latency_ms}ms`] : []),
     ])
   );
 
   const matchingTxns = snapshot.transactions.filter((t) => {
-    if (gateway && t.gateway !== gateway) return false;
-    if (issuer && t.issuer !== issuer) return false;
-    if (error_code && t.errorCode !== error_code) return false;
-    if (merchant && t.merchantName !== merchant) return false;
+    if ((extracted?.gateways.length ?? 0) > 0 && !extracted!.gateways.includes(t.gateway)) return false;
+    if ((extracted?.issuers.length ?? 0) > 0 && !extracted!.issuers.includes(t.issuer)) return false;
+    if ((extracted?.error_codes.length ?? 0) > 0 && !extracted!.error_codes.includes(t.errorCode)) return false;
+    if ((extracted?.merchants.length ?? 0) > 0 && !extracted!.merchants.includes(t.merchantName)) return false;
+    if (extracted?.excluded_gateways?.includes(t.gateway)) return false;
+    if (extracted?.excluded_issuers?.includes(t.issuer)) return false;
+    if (extracted?.excluded_error_codes?.includes(t.errorCode)) return false;
+    if (extracted?.min_amount_inr !== undefined && t.amountInr < extracted.min_amount_inr) return false;
+    if (extracted?.min_latency_ms !== undefined && t.latencyMs < extracted.min_latency_ms) return false;
     return true;
   });
 
@@ -302,6 +317,15 @@ function applyExtractedFiltersToContext(
     issuer,
     error_code,
     merchant,
+    gateways: extracted?.gateways,
+    issuers: extracted?.issuers,
+    error_codes: extracted?.error_codes,
+    merchants: extracted?.merchants,
+    excluded_gateways: extracted?.excluded_gateways,
+    excluded_issuers: extracted?.excluded_issuers,
+    excluded_error_codes: extracted?.excluded_error_codes,
+    min_amount_inr: extracted?.min_amount_inr,
+    min_latency_ms: extracted?.min_latency_ms,
     refinement_chips: chips,
     failure_count: hasEntities ? matchingTxns.length : prevCtx.cluster.value.failure_count,
     failed_value_inr: hasEntities

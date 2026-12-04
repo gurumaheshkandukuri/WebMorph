@@ -107,6 +107,12 @@ export const ExtractedFiltersSchema = z.object({
   merchants: z.array(z.string()),
   payment_rails: z.array(z.string()),
   urgency_cues: z.array(z.string()),
+  excluded_gateways: z.array(z.string()).optional(),
+  excluded_issuers: z.array(z.string()).optional(),
+  excluded_error_codes: z.array(z.string()).optional(),
+  min_amount_inr: z.number().optional(),
+  min_latency_ms: z.number().optional(),
+  spell_correction: z.string().optional(),
   time_hint: z.string().optional(),
 });
 export type ExtractedFilters = z.infer<typeof ExtractedFiltersSchema>;
@@ -115,7 +121,7 @@ export const NlpSignalSchema = z.object({
   term: z.string(),
   matched_to: z.string(),
   playbook: PlaybookIdSchema,
-  match_type: z.enum(['exact', 'synonym', 'fuzzy', 'pos_pattern']),
+  match_type: z.enum(['exact', 'synonym', 'fuzzy', 'pos_pattern', 'bm25_prototype']),
   score: z.number().min(0).max(1),
 });
 export type NlpSignal = z.infer<typeof NlpSignalSchema>;
@@ -201,6 +207,15 @@ export interface ClusterSelection {
   issuer?: string;
   error_code?: string;
   merchant?: string;
+  gateways?: string[];
+  issuers?: string[];
+  error_codes?: string[];
+  merchants?: string[];
+  excluded_gateways?: string[];
+  excluded_issuers?: string[];
+  excluded_error_codes?: string[];
+  min_amount_inr?: number;
+  min_latency_ms?: number;
   refinement_chips: string[];
   start_time: string;
   end_time: string;

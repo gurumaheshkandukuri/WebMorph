@@ -1,5 +1,11 @@
 import { beforeEach, describe, expect, it } from 'vitest';
+import fuzzyMatcherRaw from '../fuzzyMatcher.ts?raw';
 import nlpEngineRaw from '../nlpIntentEngine.ts?raw';
+import {
+  damerauLevenshteinDistance,
+  jaroWinklerSimilarity,
+  phoneticCode,
+} from '../fuzzyMatcher';
 import { parseIntent } from '../compiler';
 import { getTypeaheadSuggestions } from '../nlpIntentEngine';
 import { useWebMorphStore } from '../../store/useWebMorphStore';
@@ -102,5 +108,51 @@ describe('Tier 1 NLP Intent & Entity Extraction Engine', () => {
     const txnState = useWebMorphStore.getState();
     expect(txnState.plan.playbook_id).toBe('A');
     expect(txnState.searchTextFilter).toBe('TXN-1002');
+  });
+
+  it('N-NLP-7: Multi-algorithm fuzzy matcher (Damerau-Levenshtein, Jaro-Winkler, Phonetic) & determinism', () => {
+    expect(fuzzyMatcherRaw).not.toMatch(/performance\.now|Date\.now|new Date|Math\.random|localeCompare/);
+    expect(damerauLevenshteinDistance('PyaNova', 'PayNova')).toBe(1);
+    expect(jaroWinklerSimilarity('payn', 'PayNova')).toBeGreaterThan(0.8);
+    expect(phoneticCode('Zefir')).toBe(phoneticCode('Zephyr'));
+
+    const transposition = parseIntent('PyaNova failures');
+    expect(transposition.playbook_id).toBe('A');
+    expect(transposition.extracted_filters?.gateways).toContain('PayNova');
+
+    const phonetic = parseIntent('Zefir declines');
+    expect(phonetic.playbook_id).toBe('A');
+    expect(phonetic.extracted_filters?.gateways).toContain('Zephyr');
+
+    const didYouMeanHits = getTypeaheadSuggestions('PyaNova');
+    expect(didYouMeanHits[0]?.label).toBe('PayNova');
+    expect(didYouMeanHits[0]?.didYouMean).toBe('PayNova');
+  });
+
+  it('N-NLP-8: Negations, multi-entity filters, and numeric thresholds', () => {
+    const negQuery = parseIntent('failed transactions excluding PayNova and amount > 5000');
+    expect(negQuery.playbook_id).toBe('A');
+    expect(negQuery.extracted_filters?.excluded_gateways).toContain('PayNova');
+    expect(negQuery.extracted_filters?.gateways).not.toContain('PayNova');
+    expect(negQuery.extracted_filters?.min_amount_inr).toBe(5000);
+
+    const store = useWebMorphStore.getState();
+    store.setIntent('failed transactions excluding PayNova and amount > 5000');
+    const state = useWebMorphStore.getState();
+    expect(state.investigationContext.cluster.value.excluded_gateways).toContain('PayNova');
+    expect(state.investigationContext.cluster.value.min_amount_inr).toBe(5000);
+    expect(state.investigationContext.cluster.value.refinement_chips).toEqual(
+      expect.arrayContaining(['Not PayNova', 'Amount > ₹5000'])
+    );
+  });
+
+  it('N-NLP-9: BM25 utterance prototypes handle zero-keyword paraphrases', () => {
+    const checkout = parseIntent('customers cannot complete checkout');
+    expect(checkout.playbook_id).toBe('A');
+    expect(checkout.confidence).toBeGreaterThanOrEqual(0.6);
+
+    const leadership = parseIntent('numbers for leadership');
+    expect(leadership.playbook_id).toBe('C');
+    expect(leadership.confidence).toBeGreaterThanOrEqual(0.6);
   });
 });

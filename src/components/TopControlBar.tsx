@@ -12,7 +12,7 @@ import {
   Undo2,
   X,
 } from 'lucide-react';
-import { getTypeaheadSuggestions } from '../engine/nlpIntentEngine';
+import { getTypeaheadSuggestions, parseIntentWithNLP } from '../engine/nlpIntentEngine';
 import { useWebMorphStore } from '../store/useWebMorphStore';
 
 interface TopControlBarProps {
@@ -45,6 +45,7 @@ export const TopControlBar: React.FC<TopControlBarProps> = ({
   } = useWebMorphStore();
 
   const [suggestionsOpen, setSuggestionsOpen] = useState(false);
+  const [activeSuggestionIdx, setActiveSuggestionIdx] = useState(-1);
   const [a11yMenuOpen, setA11yMenuOpen] = useState(false);
   const a11yRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLDivElement>(null);
@@ -64,17 +65,40 @@ export const TopControlBar: React.FC<TopControlBarProps> = ({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (suggestionsOpen && activeSuggestionIdx >= 0 && liveSuggestions[activeSuggestionIdx]) {
+      applySuggestion(liveSuggestions[activeSuggestionIdx].query);
+      return;
+    }
     setSuggestionsOpen(false);
+    setActiveSuggestionIdx(-1);
     setIntent(draftIntent, 'user_intent_bar');
   };
 
   const applySuggestion = (text: string) => {
     setDraftIntent(text);
     setSuggestionsOpen(false);
+    setActiveSuggestionIdx(-1);
     setIntent(text, 'intent_suggestion');
   };
 
   const liveSuggestions = getTypeaheadSuggestions(draftIntent);
+  const livePreview = draftIntent.trim().length >= 2 ? parseIntentWithNLP(draftIntent) : null;
+  const previewFilters = livePreview?.extracted_filters;
+
+  const renderHighlightedLabel = (label: string, ranges?: Array<[number, number]>) => {
+    if (!ranges || ranges.length === 0) return label;
+    const [start, end] = ranges[0];
+    if (start < 0 || end > label.length || start >= end) return label;
+    return (
+      <>
+        {label.slice(0, start)}
+        <mark className="bg-[#FEF3C7] text-[#0F172A] rounded-[2px] px-0.5">
+          {label.slice(start, end)}
+        </mark>
+        {label.slice(end)}
+      </>
+    );
+  };
 
   const minTarget = plan.density_controls.min_target_px;
 
@@ -143,6 +167,25 @@ export const TopControlBar: React.FC<TopControlBarProps> = ({
                 onChange={(e) => {
                   setDraftIntent(e.target.value);
                   setSuggestionsOpen(true);
+                  setActiveSuggestionIdx(-1);
+                }}
+                onKeyDown={(e) => {
+                  if (!suggestionsOpen || liveSuggestions.length === 0) return;
+                  if (e.key === 'ArrowDown') {
+                    e.preventDefault();
+                    setActiveSuggestionIdx((idx) => (idx + 1) % liveSuggestions.length);
+                  } else if (e.key === 'ArrowUp') {
+                    e.preventDefault();
+                    setActiveSuggestionIdx((idx) =>
+                      idx <= 0 ? liveSuggestions.length - 1 : idx - 1
+                    );
+                  } else if (e.key === 'Tab' && activeSuggestionIdx >= 0) {
+                    e.preventDefault();
+                    setDraftIntent(liveSuggestions[activeSuggestionIdx].query);
+                  } else if (e.key === 'Escape') {
+                    setSuggestionsOpen(false);
+                    setActiveSuggestionIdx(-1);
+                  }
                 }}
                 placeholder='Try: "Why is PayNova timing out?" or "Weekly summary for the board"'
                 aria-label="Operational intent input"
@@ -166,17 +209,72 @@ export const TopControlBar: React.FC<TopControlBarProps> = ({
               aria-label="Intent suggestions"
               className="absolute left-0 right-14 top-full mt-1 z-40 rounded-[8px] bg-[#FFFFFF] ring-1 ring-[#E3E6EB] p-1"
             >
-              <div className="px-2.5 py-1 text-[12px] font-medium text-[#475569]">
-                {draftIntent.trim().length >= 2 ? 'Matching entities & workflows' : 'Suggested workflows'}
+              <div className="px-2.5 py-1 text-[12px] font-medium text-[#475569] flex items-center justify-between gap-2">
+                <span>
+                  {draftIntent.trim().length >= 2 ? 'Matching entities & workflows' : 'Suggested workflows'}
+                </span>
+                <span className="text-[11px] text-[#475569]">↑/↓ navigate · Enter apply</span>
               </div>
-              {liveSuggestions.map((s) => (
+              {previewFilters &&
+                (previewFilters.gateways.length > 0 ||
+                  previewFilters.issuers.length > 0 ||
+                  previewFilters.error_codes.length > 0 ||
+                  previewFilters.merchants.length > 0 ||
+                  (previewFilters.excluded_gateways?.length ?? 0) > 0 ||
+                  (previewFilters.excluded_issuers?.length ?? 0) > 0 ||
+                  previewFilters.spell_correction) && (
+                  <div
+                    data-testid="wm-typeahead-preview"
+                    className="mx-1.5 mb-1 flex flex-wrap items-center gap-1.5 rounded-[4px] border border-[#E3E6EB] bg-[#F5F6F8] px-2 py-1 text-[11px]"
+                  >
+                    <span className="font-medium text-[#475569]">Parsed:</span>
+                    {previewFilters.gateways.map((g) => (
+                      <span key={g} className="rounded-full bg-[#FFFFFF] px-2 py-0.5 text-[#0F172A] ring-1 ring-[#E3E6EB]">
+                        Gateway: {g}
+                      </span>
+                    ))}
+                    {previewFilters.issuers.map((i) => (
+                      <span key={i} className="rounded-full bg-[#FFFFFF] px-2 py-0.5 text-[#0F172A] ring-1 ring-[#E3E6EB]">
+                        Issuer: {i}
+                      </span>
+                    ))}
+                    {previewFilters.error_codes.map((c) => (
+                      <span key={c} className="rounded-full bg-[#FFFFFF] px-2 py-0.5 text-[#0F172A] ring-1 ring-[#E3E6EB]">
+                        Error: {c}
+                      </span>
+                    ))}
+                    {previewFilters.merchants.map((m) => (
+                      <span key={m} className="rounded-full bg-[#FFFFFF] px-2 py-0.5 text-[#0F172A] ring-1 ring-[#E3E6EB]">
+                        Merchant: {m}
+                      </span>
+                    ))}
+                    {previewFilters.excluded_gateways?.map((g) => (
+                      <span key={g} className="rounded-full bg-[#FEE2E2] px-2 py-0.5 text-[#991B1B]">
+                        Exclude: {g}
+                      </span>
+                    ))}
+                    {previewFilters.excluded_issuers?.map((i) => (
+                      <span key={i} className="rounded-full bg-[#FEE2E2] px-2 py-0.5 text-[#991B1B]">
+                        Exclude: {i}
+                      </span>
+                    ))}
+                    {previewFilters.spell_correction && (
+                      <span className="text-[#0F62FE] font-medium">
+                        Did you mean: {previewFilters.spell_correction}?
+                      </span>
+                    )}
+                  </div>
+                )}
+              {liveSuggestions.map((s, idx) => (
                 <button
                   key={s.id}
                   type="button"
                   role="option"
-                  aria-selected={false}
+                  aria-selected={activeSuggestionIdx === idx}
                   onClick={() => applySuggestion(s.query)}
-                  className="w-full flex items-center justify-between gap-3 rounded-[4px] px-2.5 py-2 text-left hover:bg-[#F5F6F8]"
+                  className={`w-full flex items-center justify-between gap-3 rounded-[4px] px-2.5 py-2 text-left ${
+                    activeSuggestionIdx === idx ? 'bg-[#F0F2F5]' : 'hover:bg-[#F5F6F8]'
+                  }`}
                 >
                   <div className="min-w-0">
                     <div className="flex items-center gap-2">
@@ -184,8 +282,13 @@ export const TopControlBar: React.FC<TopControlBarProps> = ({
                         {s.category}
                       </span>
                       <span className="text-[13px] font-medium text-[#0F172A] truncate">
-                        {s.label}
+                        {renderHighlightedLabel(s.label, s.matchedRanges)}
                       </span>
+                      {s.didYouMean && (
+                        <span className="rounded-full bg-[#FEF3C7] px-1.5 py-0.5 text-[10px] font-medium text-[#92400E] shrink-0">
+                          Did you mean
+                        </span>
+                      )}
                     </div>
                     <div className="mt-0.5 text-[12px] text-[#475569] truncate">{s.description}</div>
                   </div>

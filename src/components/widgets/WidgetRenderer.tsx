@@ -175,22 +175,35 @@ export const WidgetRenderer: React.FC<WidgetRendererProps> = ({
         const hasClusterScope = investigationContext.cluster.provenance !== 'default';
         const exactScoped = hasClusterScope
           ? snapshot.transactions.filter((t) => {
-              if (cluster.gateway && t.gateway !== cluster.gateway) return false;
-              if (cluster.issuer && t.issuer !== cluster.issuer) return false;
-              if (cluster.error_code && t.errorCode !== cluster.error_code) return false;
-              if (cluster.merchant && t.merchantName !== cluster.merchant) return false;
+              const incGws = cluster.gateways?.length ? cluster.gateways : cluster.gateway ? [cluster.gateway] : [];
+              const incIss = cluster.issuers?.length ? cluster.issuers : cluster.issuer ? [cluster.issuer] : [];
+              const incErrs = cluster.error_codes?.length ? cluster.error_codes : cluster.error_code ? [cluster.error_code] : [];
+              const incMers = cluster.merchants?.length ? cluster.merchants : cluster.merchant ? [cluster.merchant] : [];
+              if (incGws.length > 0 && !incGws.includes(t.gateway)) return false;
+              if (incIss.length > 0 && !incIss.includes(t.issuer)) return false;
+              if (incErrs.length > 0 && !incErrs.includes(t.errorCode)) return false;
+              if (incMers.length > 0 && !incMers.includes(t.merchantName)) return false;
+              if (cluster.excluded_gateways?.includes(t.gateway)) return false;
+              if (cluster.excluded_issuers?.includes(t.issuer)) return false;
+              if (cluster.excluded_error_codes?.includes(t.errorCode)) return false;
+              if (cluster.min_amount_inr !== undefined && t.amountInr < cluster.min_amount_inr) return false;
+              if (cluster.min_latency_ms !== undefined && t.latencyMs < cluster.min_latency_ms) return false;
               return true;
             })
           : snapshot.transactions;
         const clusterScoped =
           hasClusterScope && exactScoped.length === 0
-            ? snapshot.transactions.filter(
-                (t) =>
+            ? snapshot.transactions.filter((t) => {
+                if (cluster.excluded_gateways?.includes(t.gateway)) return false;
+                if (cluster.excluded_issuers?.includes(t.issuer)) return false;
+                if (cluster.excluded_error_codes?.includes(t.errorCode)) return false;
+                return (
                   (cluster.gateway && t.gateway === cluster.gateway) ||
                   (cluster.issuer && t.issuer === cluster.issuer) ||
                   (cluster.error_code && t.errorCode === cluster.error_code) ||
                   (cluster.merchant && t.merchantName === cluster.merchant)
-              )
+                );
+              })
             : exactScoped;
         const searchQ = searchTextFilter.trim().toLowerCase();
         const scopedTxns = clusterScoped.filter((t) => {
