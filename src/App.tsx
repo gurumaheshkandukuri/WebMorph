@@ -15,6 +15,9 @@ const PlanInspectorDrawer = lazy(() =>
 const SimulationDrawer = lazy(() =>
   import('./components/SimulationDrawer').then((m) => ({ default: m.SimulationDrawer }))
 );
+const QuickTourOverlay = lazy(() =>
+  import('./components/QuickTourOverlay').then((m) => ({ default: m.QuickTourOverlay }))
+);
 
 export function App() {
   const reducedMotion = useWebMorphStore((s) => s.contextVector.reduced_motion);
@@ -26,6 +29,7 @@ export function App() {
 
   const [draftIntent, setDraftIntent] = useState(intentText);
   const [simulationOpen, setSimulationOpen] = useState(false);
+  const [tourOpen, setTourOpen] = useState(false);
 
   return (
     <MotionConfig reducedMotion={reducedMotion ? 'always' : 'user'}>
@@ -50,6 +54,7 @@ export function App() {
           setDraftIntent={setDraftIntent}
           simulationOpen={simulationOpen}
           onToggleSimulation={() => setSimulationOpen((v) => !v)}
+          onOpenTour={() => setTourOpen(true)}
         />
         <div className="flex-1">
           <ErrorBoundary onReset={resetDashboard}>
@@ -67,6 +72,9 @@ export function App() {
           )}
           {inspectorOpen && <PlanInspectorDrawer />}
           {compareModalOpen && <BaselineCompareModal />}
+          {tourOpen && (
+            <QuickTourOverlay isOpen={tourOpen} onClose={() => setTourOpen(false)} />
+          )}
         </Suspense>
       </div>
     </MotionConfig>

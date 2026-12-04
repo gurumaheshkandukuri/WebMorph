@@ -55,10 +55,16 @@ export const PlanInspectorDrawer: React.FC = () => {
   );
 
   return (
-    <aside
-      aria-label="Plan Inspector Drawer"
-      className="fixed inset-y-0 right-0 z-40 w-full max-w-2xl bg-[#F5F6F8] ring-1 ring-[#E3E6EB] text-[#0F172A] flex flex-col"
-    >
+    <>
+      <div
+        aria-hidden="true"
+        onClick={() => setInspectorOpen(false)}
+        className="fixed inset-0 z-30 bg-[#0F172A]/20 backdrop-blur-sm transition-opacity"
+      />
+      <aside
+        aria-label="Plan Inspector Drawer"
+        className="fixed inset-y-0 right-0 z-40 w-full max-w-2xl bg-[#F5F6F8] ring-1 ring-[#E3E6EB] text-[#0F172A] flex flex-col"
+      >
       {/* Drawer Header */}
       <div className="flex items-center justify-between border-b border-[#E3E6EB] bg-[#F5F6F8] px-4 py-3">
         <div className="flex flex-wrap items-center gap-2">
@@ -370,6 +376,7 @@ export const PlanInspectorDrawer: React.FC = () => {
           </section>
         </div>
       )}
-    </aside>
+      </aside>
+    </>
   );
 };

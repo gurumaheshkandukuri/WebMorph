@@ -35,10 +35,16 @@ export const SimulationDrawer: React.FC<SimulationDrawerProps> = ({
   const minTarget = plan.density_controls.min_target_px;
 
   return (
-    <aside
-      aria-label="Simulation drawer"
-      className="fixed inset-y-0 right-0 z-40 w-full max-w-sm bg-[#FFFFFF] ring-1 ring-[#E3E6EB] flex flex-col"
-    >
+    <>
+      <div
+        aria-hidden="true"
+        onClick={onClose}
+        className="fixed inset-0 z-30 bg-[#0F172A]/20 backdrop-blur-sm transition-opacity"
+      />
+      <aside
+        aria-label="Simulation drawer"
+        className="fixed inset-y-0 right-0 z-40 w-full max-w-sm bg-[#FFFFFF] ring-1 ring-[#E3E6EB] flex flex-col"
+      >
       <div className="flex items-start justify-between gap-3 border-b border-[#E3E6EB] px-5 py-4">
         <div>
           <h2 className="text-[16px] font-semibold text-[#0F172A]">Simulation controls</h2>
@@ -161,6 +167,7 @@ export const SimulationDrawer: React.FC<SimulationDrawerProps> = ({
           </div>
         </section>
       </div>
-    </aside>
+      </aside>
+    </>
   );
 };

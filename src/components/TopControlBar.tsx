@@ -6,6 +6,7 @@ import {
   AlertOctagon,
   AlertTriangle,
   CheckCircle2,
+  Compass,
   Layers,
   Redo2,
   Search,
@@ -23,12 +24,14 @@ import {
   playWhooshSound,
   setSoundEnabled,
 } from '../utils/soundFx';
+import { Tooltip } from './Tooltip';
 
 interface TopControlBarProps {
   draftIntent: string;
   setDraftIntent: (text: string) => void;
   simulationOpen: boolean;
   onToggleSimulation: () => void;
+  onOpenTour: () => void;
 }
 
 export const TopControlBar: React.FC<TopControlBarProps> = ({
@@ -36,6 +39,7 @@ export const TopControlBar: React.FC<TopControlBarProps> = ({
   setDraftIntent,
   simulationOpen,
   onToggleSimulation,
+  onOpenTour,
 }) => {
   const {
     contextVector,
@@ -167,7 +171,11 @@ export const TopControlBar: React.FC<TopControlBarProps> = ({
         </div>
 
         {/* Prominent Intent Input with Suggestions Inside */}
-        <div ref={searchRef} className="relative flex-1 min-w-[240px] max-w-2xl">
+        <div
+          ref={searchRef}
+          data-testid="wm-tour-search"
+          className="relative flex-1 min-w-[240px] max-w-2xl"
+        >
           <form onSubmit={handleSubmit} className="flex items-center gap-1.5">
             <div className="relative flex-1">
               <Search
@@ -326,51 +334,55 @@ export const TopControlBar: React.FC<TopControlBarProps> = ({
         {/* Right Toolbar: Undo/Redo, Accessibility Menu, Simulation, Inspector */}
         <div className="flex items-center gap-1.5 ml-auto">
           <div className="hidden sm:flex items-center gap-1 mr-1">
-            <button
-              type="button"
-              onClick={undo}
-              disabled={undoStack.length === 0}
-              aria-label="Undo"
-              title="Undo"
-              style={{ minHeight: `${minTarget}px` }}
-              className="inline-flex items-center justify-center rounded-[4px] border border-[#E3E6EB] bg-[#FFFFFF] px-2 text-[#475569] hover:bg-[#F5F6F8] hover:text-[#0F172A] disabled:opacity-35"
-            >
-              <Undo2 className="h-4 w-4" strokeWidth={1.5} />
-            </button>
-            <button
-              type="button"
-              onClick={redo}
-              disabled={redoStack.length === 0}
-              aria-label="Redo"
-              title="Redo"
-              style={{ minHeight: `${minTarget}px` }}
-              className="inline-flex items-center justify-center rounded-[4px] border border-[#E3E6EB] bg-[#FFFFFF] px-2 text-[#475569] hover:bg-[#F5F6F8] hover:text-[#0F172A] disabled:opacity-35"
-            >
-              <Redo2 className="h-4 w-4" strokeWidth={1.5} />
-            </button>
+            <Tooltip label="Undo last context change">
+              <button
+                type="button"
+                onClick={undo}
+                disabled={undoStack.length === 0}
+                aria-label="Undo"
+                style={{ minHeight: `${minTarget}px` }}
+                className="inline-flex items-center justify-center rounded-[4px] border border-[#E3E6EB] bg-[#FFFFFF] px-2 text-[#475569] hover:bg-[#F5F6F8] hover:text-[#0F172A] disabled:opacity-35"
+              >
+                <Undo2 className="h-4 w-4" strokeWidth={1.5} />
+              </button>
+            </Tooltip>
+            <Tooltip label="Redo context change">
+              <button
+                type="button"
+                onClick={redo}
+                disabled={redoStack.length === 0}
+                aria-label="Redo"
+                style={{ minHeight: `${minTarget}px` }}
+                className="inline-flex items-center justify-center rounded-[4px] border border-[#E3E6EB] bg-[#FFFFFF] px-2 text-[#475569] hover:bg-[#F5F6F8] hover:text-[#0F172A] disabled:opacity-35"
+              >
+                <Redo2 className="h-4 w-4" strokeWidth={1.5} />
+              </button>
+            </Tooltip>
           </div>
 
           {/* Accessibility Menu */}
-          <div ref={a11yRef} className="relative">
-            <button
-              type="button"
-              onClick={() => setA11yMenuOpen(!a11yMenuOpen)}
-              aria-expanded={a11yMenuOpen}
-              style={{ minHeight: `${minTarget}px` }}
-              className={`inline-flex items-center gap-1.5 rounded-[4px] border px-2.5 py-1.5 text-[13px] font-medium ${
-                activeA11yCount > 0
-                  ? 'border-[#0F62FE] bg-[#0F62FE]/5 text-[#0F62FE]'
-                  : 'border-[#E3E6EB] bg-[#FFFFFF] text-[#0F172A] hover:bg-[#F5F6F8]'
-              }`}
-            >
-              <Accessibility className="h-4 w-4" strokeWidth={1.5} />
-              <span className="hidden md:inline">Accessibility</span>
-              {activeA11yCount > 0 && (
-                <span className="rounded-full bg-[#0F62FE] px-1.5 py-0.2 text-[11px] text-[#FFFFFF] tabular-nums">
-                  {activeA11yCount}
-                </span>
-              )}
-            </button>
+          <div ref={a11yRef} className="relative" data-testid="wm-tour-a11y">
+            <Tooltip label="Accessibility & cognitive load modes">
+              <button
+                type="button"
+                onClick={() => setA11yMenuOpen(!a11yMenuOpen)}
+                aria-expanded={a11yMenuOpen}
+                style={{ minHeight: `${minTarget}px` }}
+                className={`inline-flex items-center gap-1.5 rounded-[4px] border px-2.5 py-1.5 text-[13px] font-medium ${
+                  activeA11yCount > 0
+                    ? 'border-[#0F62FE] bg-[#0F62FE]/5 text-[#0F62FE]'
+                    : 'border-[#E3E6EB] bg-[#FFFFFF] text-[#0F172A] hover:bg-[#F5F6F8]'
+                }`}
+              >
+                <Accessibility className="h-4 w-4" strokeWidth={1.5} />
+                <span className="hidden md:inline">Accessibility</span>
+                {activeA11yCount > 0 && (
+                  <span className="rounded-full bg-[#0F62FE] px-1.5 py-0.2 text-[11px] text-[#FFFFFF] tabular-nums">
+                    {activeA11yCount}
+                  </span>
+                )}
+              </button>
+            </Tooltip>
 
             {a11yMenuOpen && (
               <div
@@ -414,62 +426,87 @@ export const TopControlBar: React.FC<TopControlBarProps> = ({
           </div>
 
           {/* Sound FX Toggle */}
-          <button
-            type="button"
-            onClick={() => {
-              const next = !soundOn;
-              setSoundEnabled(next);
-              setSoundOn(next);
-              if (next) playClickTick(contextVector.reduced_motion);
-            }}
-            aria-label={soundOn ? 'Mute sound effects' : 'Enable sound effects'}
-            title={soundOn ? 'Sound FX on' : 'Sound FX muted'}
-            style={{ minHeight: `${minTarget}px` }}
-            className="inline-flex items-center justify-center rounded-[4px] border border-[#E3E6EB] bg-[#FFFFFF] px-2 text-[#475569] hover:bg-[#F5F6F8] hover:text-[#0F172A]"
-          >
-            {soundOn ? (
-              <Volume2 className="h-4 w-4" strokeWidth={1.5} />
-            ) : (
-              <VolumeX className="h-4 w-4" strokeWidth={1.5} />
-            )}
-          </button>
+          <span data-testid="wm-tour-sound" className="inline-flex items-center">
+            <Tooltip label={soundOn ? 'Mute sound effects' : 'Enable sound effects'}>
+              <button
+                type="button"
+                onClick={() => {
+                  const next = !soundOn;
+                  setSoundEnabled(next);
+                  setSoundOn(next);
+                  if (next) playClickTick(contextVector.reduced_motion);
+                }}
+                aria-label={soundOn ? 'Mute sound effects' : 'Enable sound effects'}
+                style={{ minHeight: `${minTarget}px` }}
+                className="inline-flex items-center justify-center rounded-[4px] border border-[#E3E6EB] bg-[#FFFFFF] px-2 text-[#475569] hover:bg-[#F5F6F8] hover:text-[#0F172A]"
+              >
+                {soundOn ? (
+                  <Volume2 className="h-4 w-4" strokeWidth={1.5} />
+                ) : (
+                  <VolumeX className="h-4 w-4" strokeWidth={1.5} />
+                )}
+              </button>
+            </Tooltip>
+          </span>
+
+          {/* Quick Tour Button */}
+          <Tooltip label="Interactive 6-step judge tour">
+            <button
+              type="button"
+              onClick={() => {
+                playClickTick(contextVector.reduced_motion);
+                onOpenTour();
+              }}
+              style={{ minHeight: `${minTarget}px` }}
+              className="inline-flex items-center gap-1.5 rounded-[4px] border border-[#E3E6EB] bg-[#FFFFFF] px-2.5 py-1.5 text-[13px] font-medium text-[#0F172A] hover:bg-[#F5F6F8]"
+            >
+              <Compass className="h-4 w-4 text-[#0F62FE]" strokeWidth={1.5} />
+              <span className="hidden lg:inline">Quick Tour</span>
+            </button>
+          </Tooltip>
 
           {/* Context Simulator Drawer Button */}
-          <button
-            type="button"
-            onClick={() => {
-              playClickTick(contextVector.reduced_motion);
-              onToggleSimulation();
-            }}
-            style={{ minHeight: `${minTarget}px` }}
-            className={`inline-flex items-center gap-1.5 rounded-[4px] border px-2.5 py-1.5 text-[13px] font-medium ${
-              simulationOpen
-                ? 'border-[#0F62FE] bg-[#0F62FE] text-[#FFFFFF]'
-                : 'border-[#E3E6EB] bg-[#FFFFFF] text-[#0F172A] hover:bg-[#F5F6F8]'
-            }`}
-          >
-            <SlidersHorizontal className="h-4 w-4" strokeWidth={1.5} />
-            <span>Context Simulator</span>
-          </button>
+          <Tooltip label="Simulate time, viewports & baselines">
+            <button
+              type="button"
+              data-testid="wm-tour-simulator"
+              onClick={() => {
+                playClickTick(contextVector.reduced_motion);
+                onToggleSimulation();
+              }}
+              style={{ minHeight: `${minTarget}px` }}
+              className={`inline-flex items-center gap-1.5 rounded-[4px] border px-2.5 py-1.5 text-[13px] font-medium ${
+                simulationOpen
+                  ? 'border-[#0F62FE] bg-[#0F62FE] text-[#FFFFFF]'
+                  : 'border-[#E3E6EB] bg-[#FFFFFF] text-[#0F172A] hover:bg-[#F5F6F8]'
+              }`}
+            >
+              <SlidersHorizontal className="h-4 w-4" strokeWidth={1.5} />
+              <span>Context Simulator</span>
+            </button>
+          </Tooltip>
 
           {/* Why This Layout? Drawer Button */}
-          <button
-            type="button"
-            onClick={() => setInspectorOpen(!inspectorOpen)}
-            style={{ minHeight: `${minTarget}px` }}
-            className={`inline-flex items-center gap-1.5 rounded-[4px] border px-2.5 py-1.5 text-[13px] font-medium ${
-              inspectorOpen
-                ? 'border-[#0F62FE] bg-[#0F62FE] text-[#FFFFFF]'
-                : 'border-[#E3E6EB] bg-[#FFFFFF] text-[#0F172A] hover:bg-[#F5F6F8]'
-            }`}
-          >
-            <span>Why This Layout?</span>
-          </button>
+          <Tooltip label="Plain-English layout & scoring explanation">
+            <button
+              type="button"
+              data-testid="wm-tour-why"
+              onClick={() => setInspectorOpen(!inspectorOpen)}
+              style={{ minHeight: `${minTarget}px` }}
+              className={`inline-flex items-center gap-1.5 rounded-[4px] border px-2.5 py-1.5 text-[13px] font-medium ${
+                inspectorOpen
+                  ? 'border-[#0F62FE] bg-[#0F62FE] text-[#FFFFFF]'
+                  : 'border-[#E3E6EB] bg-[#FFFFFF] text-[#0F172A] hover:bg-[#F5F6F8]'
+              }`}
+            >
+              <span>Why This Layout?</span>
+            </button>
+          </Tooltip>
         </div>
 
         {/* Quick-Prompt Chips & Active Search Filter Pills Row */}
         <div className="w-full flex flex-wrap items-center justify-between gap-2 pt-0.5 text-[12px]">
-          <div className="flex flex-wrap items-center gap-1.5">
+          <div className="flex flex-wrap items-center gap-1.5" data-testid="wm-tour-quick-prompts">
             <span className="text-[#475569]">Quick prompts:</span>
             {[
               'Why is PayNova timing out?',

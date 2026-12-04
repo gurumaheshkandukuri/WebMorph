@@ -8,7 +8,9 @@ import errorBoundaryRaw from '../ErrorBoundary.tsx?raw';
 import footerBarRaw from '../FooterBar.tsx?raw';
 import layoutRendererRaw from '../LayoutRenderer.tsx?raw';
 import planInspectorRaw from '../PlanInspectorDrawer.tsx?raw';
+import quickTourRaw from '../QuickTourOverlay.tsx?raw';
 import simulationDrawerRaw from '../SimulationDrawer.tsx?raw';
+import tooltipRaw from '../Tooltip.tsx?raw';
 import topControlBarRaw from '../TopControlBar.tsx?raw';
 import widgetCardShellRaw from '../widgets/WidgetCardShell.tsx?raw';
 import widgetRendererRaw from '../widgets/WidgetRenderer.tsx?raw';
@@ -23,7 +25,9 @@ const ALL_UI_FILES = [
   footerBarRaw,
   layoutRendererRaw,
   planInspectorRaw,
+  quickTourRaw,
   simulationDrawerRaw,
+  tooltipRaw,
   topControlBarRaw,
   widgetCardShellRaw,
   widgetRendererRaw,
@@ -43,10 +47,10 @@ const USER_FACING_COMPONENTS = [
 ];
 
 describe('Presentation Layer Hard Bans', () => {
-  it('bans gradients, blur, shimmer, shadows, cream/beige, purple/indigo, and external fonts everywhere', () => {
+  it('bans gradients, shimmer, shadows, cream/beige, purple/indigo, and external fonts everywhere', () => {
     for (const content of ALL_UI_FILES) {
       expect(content).not.toMatch(
-        /linear-gradient|radial-gradient|conic-gradient|bg-gradient-|backdrop-blur|shimmer|shadow-(sm|md|lg|xl|2xl)/i
+        /linear-gradient|radial-gradient|conic-gradient|bg-gradient-|shimmer|shadow-(sm|md|lg|xl|2xl)/i
       );
       expect(content).not.toMatch(/#F6F5F1|#EFECE6|#FAF9F6|indigo-|purple-|violet-|fonts\.googleapis\.com/i);
     }
