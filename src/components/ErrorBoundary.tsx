@@ -25,21 +25,21 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
       return (
         <div
           role="alert"
-          className="mx-auto my-8 max-w-xl rounded-[2px] border border-[#A61C1C] bg-[#EFECE6] p-5 text-[#141413]"
+          className="mx-auto my-8 max-w-xl rounded-[8px] border border-[#FECACA] bg-[#FEE2E2] p-5 text-[#991B1B]"
         >
-          <div className="font-mono text-xs font-semibold text-[#A61C1C]">
-            [RECOVERY] Render Error Boundary Triggered
+          <div className="text-[14px] font-semibold">
+            Something went wrong while rendering this view
           </div>
-          <p className="mt-2 text-xs text-[#52504A]">{this.state.message}</p>
+          <p className="mt-2 text-[13px]">{this.state.message}</p>
           <button
             type="button"
             onClick={() => {
               this.setState({ hasError: false, message: '' });
               this.props.onReset();
             }}
-            className="mt-4 rounded-[2px] border border-[#141413] bg-[#141413] px-3 py-1.5 text-xs font-medium text-[#F6F5F1]"
+            className="mt-4 rounded-[4px] bg-[#0F62FE] px-3.5 py-1.5 text-[13px] font-medium text-[#FFFFFF] hover:bg-[#0353E9]"
           >
-            Recover to Default 20-Widget Dashboard
+            Reset to operations overview
           </button>
         </div>
       );
