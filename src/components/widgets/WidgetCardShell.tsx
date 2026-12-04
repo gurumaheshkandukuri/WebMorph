@@ -67,7 +67,7 @@ export const WidgetCardShell: React.FC<WidgetCardShellProps> = ({
       onMouseEnter={() => setHoveredWidgetId(widget.id)}
       onMouseLeave={() => setHoveredWidgetId(null)}
       aria-label={widget.name}
-      className={`wm-card group relative rounded-[8px] border bg-[#FFFFFF] transition-colors ${paddingClass} ${
+      className={`wm-card group relative min-w-0 rounded-[8px] border bg-[#FFFFFF] transition-colors ${paddingClass} ${
         isPrimary ? 'wm-card-primary border-[#E3E6EB]' : 'border-[#E3E6EB]'
       } ${isHovered ? 'ring-2 ring-[#0F62FE]' : ''}`}
     >

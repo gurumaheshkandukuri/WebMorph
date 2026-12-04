@@ -122,7 +122,7 @@ export const WidgetRenderer: React.FC<WidgetRendererProps> = ({
         const isWarn = snapshot.failRatePct > 4;
         return (
           <div className="space-y-2.5">
-            <div className="flex items-baseline justify-between gap-2">
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
               <div className="text-[28px] leading-tight font-semibold tracking-tight text-[#0F172A] tabular-nums">
                 {snapshot.successRatePct}%
               </div>
@@ -256,7 +256,7 @@ export const WidgetRenderer: React.FC<WidgetRendererProps> = ({
         }));
         return (
           <div className="space-y-2.5">
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-[12px] text-[#475569]">Click a bar to filter failures</span>
               <div className="inline-flex rounded-[4px] border border-[#E3E6EB] bg-[#F5F6F8] p-0.5">
                 {(['code', 'gateway', 'issuer'] as const).map((g) => (
@@ -827,7 +827,7 @@ export const WidgetRenderer: React.FC<WidgetRendererProps> = ({
       case 'W13':
         return (
           <div className="space-y-2">
-            <div className="flex items-baseline justify-between gap-2">
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
               <div className="text-[28px] leading-tight font-semibold text-[#0F172A] tabular-nums whitespace-nowrap">
                 {formatInr(snapshot.gmvInr)}
               </div>

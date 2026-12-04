@@ -693,8 +693,8 @@ export const LayoutRenderer: React.FC = () => {
               contextVector.viewport === 'mobile'
                 ? 'grid-cols-1'
                 : contextVector.viewport === 'tablet'
-                ? 'grid-cols-2'
-                : 'grid-cols-4'
+                ? 'grid-cols-1 sm:grid-cols-2'
+                : 'grid-cols-1 md:grid-cols-2 xl:grid-cols-4'
             }`}
           >
             {slots.map(renderSlot)}
