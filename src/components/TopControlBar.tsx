@@ -152,7 +152,7 @@ export const TopControlBar: React.FC<TopControlBarProps> = ({
                 value={draftIntent}
                 onFocus={() => setSuggestionsOpen(true)}
                 onChange={(e) => setDraftIntent(e.target.value)}
-                placeholder="Describe what you need to do (e.g., investigate failed transactions)..."
+                placeholder='Try: "Why is PayNova timing out?" or "Weekly summary for the board"'
                 aria-label="Operational intent input"
                 aria-expanded={suggestionsOpen}
                 style={{ minHeight: `${minTarget}px` }}
@@ -297,7 +297,7 @@ export const TopControlBar: React.FC<TopControlBarProps> = ({
             )}
           </div>
 
-          {/* Simulation Drawer Button */}
+          {/* Context Simulator Drawer Button */}
           <button
             type="button"
             onClick={onToggleSimulation}
@@ -309,10 +309,10 @@ export const TopControlBar: React.FC<TopControlBarProps> = ({
             }`}
           >
             <SlidersHorizontal className="h-4 w-4" strokeWidth={1.5} />
-            <span>Simulation</span>
+            <span>Context Simulator</span>
           </button>
 
-          {/* Inspector Drawer Button */}
+          {/* Why This Layout? Drawer Button */}
           <button
             type="button"
             onClick={() => setInspectorOpen(!inspectorOpen)}
@@ -323,8 +323,27 @@ export const TopControlBar: React.FC<TopControlBarProps> = ({
                 : 'border-[#E3E6EB] bg-[#FFFFFF] text-[#0F172A] hover:bg-[#F5F6F8]'
             }`}
           >
-            <span>Inspector</span>
+            <span>Why This Layout?</span>
           </button>
+        </div>
+
+        {/* Quick-Prompt Chips Row */}
+        <div className="w-full flex flex-wrap items-center gap-1.5 pt-0.5 text-[12px]">
+          <span className="text-[#475569]">Quick prompts:</span>
+          {[
+            'Why is PayNova timing out?',
+            'Check Meridian Bank failures',
+            'Weekly summary for the board',
+          ].map((prompt) => (
+            <button
+              key={prompt}
+              type="button"
+              onClick={() => applySuggestion(prompt)}
+              className="rounded-full border border-[#E3E6EB] bg-[#F5F6F8] px-2.5 py-0.5 text-[#0F172A] hover:border-[#0F62FE] hover:bg-[#FFFFFF] transition-colors"
+            >
+              {prompt}
+            </button>
+          ))}
         </div>
       </div>
     </header>

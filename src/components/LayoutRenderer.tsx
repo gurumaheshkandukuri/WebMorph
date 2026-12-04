@@ -189,7 +189,7 @@ export const LayoutRenderer: React.FC = () => {
             onClick={() => setInspectorOpen(true)}
             className="text-[12px] font-medium text-[#0F62FE] hover:underline underline-offset-2"
           >
-            Open Inspector
+            Why This Layout?
           </button>
         </div>
       )}

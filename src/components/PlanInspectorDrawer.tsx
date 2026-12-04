@@ -1,10 +1,26 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { CheckCircle2, X, XCircle } from 'lucide-react';
+import { WIDGET_MAP } from '../data/widgetRegistry';
 import { useWebMorphStore } from '../store/useWebMorphStore';
+
+const RULE_PLAIN_ENGLISH: Record<string, string> = {
+  A1: 'High Contrast active: thickened borders and increased text contrast',
+  A2: 'Screen Reader active: linear reading order and live-region announcements enabled',
+  A3: 'Large Targets active: enforced 44px minimum tap targets and comfortable spacing',
+  A4: 'Reduced Motion active: disabled spatial animations',
+  A6: 'Low Cognitive Load active: capped visible widgets to 2 at a time',
+  U2: 'Elevated urgency: promoted diagnostic widgets and offered incident-mode shortcut',
+  U3: 'High urgency: switched non-primary widgets to compact density',
+  U4: 'Critical urgency: auto-switched to live incident command board',
+  V2: 'Tablet layout: adjusted grid to 2 columns',
+  V3: 'Mobile layout: focused view to 1 widget per screen',
+  V5: 'Touch pointer active: enforced 44px minimum targets and visible controls',
+};
 
 export const PlanInspectorDrawer: React.FC = () => {
   const {
     inspectorOpen,
+    plan,
     trace,
     contextVector,
     investigationContext,
@@ -17,7 +33,25 @@ export const PlanInspectorDrawer: React.FC = () => {
     applyWhatIf,
   } = useWebMorphStore();
 
+  const [activeTab, setActiveTab] = useState<'summary' | 'trace'>('summary');
+
   if (!inspectorOpen) return null;
+
+  const extracted = trace.inputs.parsed_intent.extracted_filters;
+  const visibleNames = plan.arrangement.slots
+    .slice(0, 3)
+    .map((s) => WIDGET_MAP[s.widget_id]?.name ?? s.widget_id);
+  const parkedCount = plan.arrangement.parked.length;
+  const archetypeSummary =
+    plan.archetype === 'stepper'
+      ? 'Replaced the 20-widget overview with a 4-step investigation flow.'
+      : plan.archetype === 'triage_board'
+      ? 'Switched to a live 5-zone incident command board with a sticky action rail.'
+      : plan.archetype === 'executive_report'
+      ? 'Compiled a read-only executive briefing with headline KPIs and key takeaways.'
+      : plan.archetype === 'linear_a11y'
+      ? 'Reconfigured into a single-column linear reading flow for assistive technology.'
+      : 'Showing the full 20-widget operations overview.';
 
   const handleExportJson = () => {
     const blob = new Blob([JSON.stringify(trace, null, 2)], { type: 'application/json' });
@@ -39,7 +73,7 @@ export const PlanInspectorDrawer: React.FC = () => {
         <div>
           <div className="flex flex-wrap items-center gap-2">
             <h2 className="text-[16px] font-semibold text-[#0F172A]">
-              Plan Inspector
+              Why This Layout?
             </h2>
             <span
               data-testid="wm-parse-tier-badge"
@@ -66,6 +100,175 @@ export const PlanInspectorDrawer: React.FC = () => {
         </button>
       </div>
 
+      {/* Tab Switcher: Plain-English Summary vs. Engine Trace & Determinism */}
+      <div className="flex items-center gap-1 border-b border-[#E3E6EB] bg-[#FFFFFF] px-4 py-2">
+        <button
+          type="button"
+          onClick={() => setActiveTab('summary')}
+          className={`rounded-[4px] px-3 py-1.5 text-[13px] font-medium transition-colors ${
+            activeTab === 'summary'
+              ? 'bg-[#0F62FE] text-[#FFFFFF]'
+              : 'text-[#475569] hover:bg-[#F5F6F8] hover:text-[#0F172A]'
+          }`}
+        >
+          Summary
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab('trace')}
+          className={`rounded-[4px] px-3 py-1.5 text-[13px] font-medium transition-colors ${
+            activeTab === 'trace'
+              ? 'bg-[#0F62FE] text-[#FFFFFF]'
+              : 'text-[#475569] hover:bg-[#F5F6F8] hover:text-[#0F172A]'
+          }`}
+        >
+          Engine Trace &amp; Determinism
+        </button>
+      </div>
+
+      {activeTab === 'summary' ? (
+        <div className="flex-1 overflow-y-auto p-4 space-y-4 text-[13px] bg-[#F5F6F8]">
+          {/* Card 1: Understood Intent & Filters */}
+          <section className="rounded-[8px] border border-[#E3E6EB] bg-[#FFFFFF] p-4 space-y-2">
+            <h3 className="text-[14px] font-semibold text-[#0F172A]">
+              1. Understood Intent &amp; Filters
+            </h3>
+            <p className="text-[#475569] leading-relaxed">
+              Query:{' '}
+              <span className="font-medium text-[#0F172A]">
+                {trace.inputs.raw_intent ? `"${trace.inputs.raw_intent}"` : 'Default operations overview'}
+              </span>
+            </p>
+            <div className="flex flex-wrap gap-2 pt-1">
+              <span className="rounded-full bg-[#F5F6F8] border border-[#E3E6EB] px-2.5 py-0.5 text-[12px] text-[#0F172A]">
+                Task: {trace.inputs.parsed_intent.task_type}
+              </span>
+              <span className="rounded-full bg-[#F5F6F8] border border-[#E3E6EB] px-2.5 py-0.5 text-[12px] text-[#0F172A]">
+                Urgency: {trace.inputs.context_vector.urgency_band}
+              </span>
+              <span className="rounded-full bg-[#DCFCE7] px-2.5 py-0.5 text-[12px] font-medium text-[#166534] tabular-nums">
+                Confidence: {Math.round(trace.inputs.parsed_intent.confidence * 100)}%
+              </span>
+            </div>
+            {extracted &&
+              (extracted.gateways.length > 0 ||
+                extracted.issuers.length > 0 ||
+                extracted.error_codes.length > 0 ||
+                extracted.merchants.length > 0 ||
+                extracted.payment_rails.length > 0) && (
+                <div className="pt-2 border-t border-[#E3E6EB] flex flex-wrap gap-1.5">
+                  {extracted.gateways.map((g) => (
+                    <span
+                      key={g}
+                      className="rounded-full border border-[#0F62FE]/30 bg-[#0F62FE]/10 px-2.5 py-0.5 text-[12px] font-medium text-[#0F62FE]"
+                    >
+                      Gateway: {g}
+                    </span>
+                  ))}
+                  {extracted.issuers.map((iss) => (
+                    <span
+                      key={iss}
+                      className="rounded-full border border-[#0F62FE]/30 bg-[#0F62FE]/10 px-2.5 py-0.5 text-[12px] font-medium text-[#0F62FE]"
+                    >
+                      Issuer: {iss}
+                    </span>
+                  ))}
+                  {extracted.error_codes.map((c) => (
+                    <span
+                      key={c}
+                      className="rounded-full border border-[#0F62FE]/30 bg-[#0F62FE]/10 px-2.5 py-0.5 text-[12px] font-medium text-[#0F62FE]"
+                    >
+                      Error: {c}
+                    </span>
+                  ))}
+                  {extracted.merchants.map((m) => (
+                    <span
+                      key={m}
+                      className="rounded-full border border-[#0F62FE]/30 bg-[#0F62FE]/10 px-2.5 py-0.5 text-[12px] font-medium text-[#0F62FE]"
+                    >
+                      Merchant: {m}
+                    </span>
+                  ))}
+                  {extracted.payment_rails.map((r) => (
+                    <span
+                      key={r}
+                      className="rounded-full border border-[#0F62FE]/30 bg-[#0F62FE]/10 px-2.5 py-0.5 text-[12px] font-medium text-[#0F62FE]"
+                    >
+                      Rail: {r}
+                    </span>
+                  ))}
+                </div>
+              )}
+          </section>
+
+          {/* Card 2: Structural Changes Made */}
+          <section className="rounded-[8px] border border-[#E3E6EB] bg-[#FFFFFF] p-4 space-y-2">
+            <h3 className="text-[14px] font-semibold text-[#0F172A]">
+              2. Structural Changes Made
+            </h3>
+            <p className="text-[#475569] leading-relaxed">
+              {archetypeSummary}{' '}
+              {visibleNames.length > 0 && (
+                <>
+                  Prioritized <span className="font-medium text-[#0F172A]">{visibleNames.join(', ')}</span>
+                  {parkedCount > 0
+                    ? `; moved ${parkedCount} unrelated widget${parkedCount === 1 ? '' : 's'} to the parked tray.`
+                    : '.'}
+                </>
+              )}
+            </p>
+            <div className="flex flex-wrap gap-2 pt-1 text-[12px] tabular-nums">
+              <span className="rounded-full bg-[#DCFCE7] px-2.5 py-0.5 font-medium text-[#166534]">
+                Visible: {plan.arrangement.slots.length}
+              </span>
+              <span className="rounded-full bg-[#F5F6F8] border border-[#E3E6EB] px-2.5 py-0.5 text-[#475569]">
+                Parked: {parkedCount}
+              </span>
+              <span className="rounded-full bg-[#DCFCE7] px-2.5 py-0.5 font-medium text-[#166534]">
+                Invariants: {trace.validation.all_passed ? 'All 8 passed' : 'Check trace'}
+              </span>
+            </div>
+          </section>
+
+          {/* Card 3: Active Context Overrides */}
+          <section className="rounded-[8px] border border-[#E3E6EB] bg-[#FFFFFF] p-4 space-y-2">
+            <h3 className="text-[14px] font-semibold text-[#0F172A]">
+              3. Active Context Overrides
+            </h3>
+            {trace.override_log.length === 0 ? (
+              <p className="text-[#475569]">
+                No special viewport, urgency, or accessibility overrides active for this view.
+              </p>
+            ) : (
+              <ul className="space-y-1.5">
+                {trace.override_log.map((o, idx) => (
+                  <li
+                    key={`${o.rule_id}-${idx}`}
+                    className="flex items-start gap-2 rounded-[4px] border border-[#FDE68A] bg-[#FEF3C7] px-3 py-2 text-[12px] text-[#92400E]"
+                  >
+                    <span className="font-mono font-semibold shrink-0">{o.rule_id}</span>
+                    <span>{RULE_PLAIN_ENGLISH[o.rule_id] ?? o.description}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+
+          <div className="flex items-center justify-between pt-1">
+            <span className="text-[12px] text-[#475569]">
+              Need score math, gate codes, or determinism proof?
+            </span>
+            <button
+              type="button"
+              onClick={() => setActiveTab('trace')}
+              className="rounded-[4px] border border-[#E3E6EB] bg-[#FFFFFF] px-3 py-1.5 text-[12px] font-medium text-[#0F62FE] hover:bg-[#F5F6F8]"
+            >
+              Open Engine Trace &amp; Determinism
+            </button>
+          </div>
+        </div>
+      ) : (
+        <>
       {/* Inspector Toolbar */}
       <div className="flex flex-wrap items-center gap-2 border-b border-[#E3E6EB] bg-[#FFFFFF] px-4 py-2.5 text-[12px]">
         <button
@@ -399,6 +602,8 @@ export const PlanInspectorDrawer: React.FC = () => {
           </div>
         </section>
       </div>
+        </>
+      )}
     </aside>
   );
 };

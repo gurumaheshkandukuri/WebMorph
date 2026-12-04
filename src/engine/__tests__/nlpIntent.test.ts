@@ -65,12 +65,19 @@ describe('Tier 1 NLP Intent & Entity Extraction Engine', () => {
 
     const state = useWebMorphStore.getState();
     expect(state.plan.playbook_id).toBe('A');
-    expect(state.investigationContext.cluster.provenance).toBe('auto');
+    expect(state.investigationContext.cluster.provenance).toBe('user');
     expect(state.investigationContext.cluster.value.gateway).toBe('PayNova');
     expect(state.investigationContext.cluster.value.error_code).toBe('GW_TIMEOUT');
     expect(state.investigationContext.cluster.value.refinement_chips).toEqual(
       expect.arrayContaining(['PayNova', 'GW_TIMEOUT'])
     );
+
+    // Quick-prompt queries extract entities & apply filters
+    store.setIntent('Check Meridian Bank failures');
+    const meridianState = useWebMorphStore.getState();
+    expect(meridianState.plan.playbook_id).toBe('A');
+    expect(meridianState.investigationContext.cluster.provenance).toBe('user');
+    expect(meridianState.investigationContext.cluster.value.issuer).toBe('Meridian Bank');
 
     // Clearing filters resets provenance back to default
     state.clearClusterFilters();

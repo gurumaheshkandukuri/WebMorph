@@ -265,7 +265,7 @@ function applyExtractedFiltersToContext(
   );
 
   if (!hasEntities && !extracted?.time_hint) {
-    return prevCtx.cluster.provenance === 'auto'
+    return prevCtx.cluster.provenance === 'auto' || prevCtx.cluster.value.id === 'CLU-NLP-AUTO'
       ? buildInitialInvestigationContext(playhead)
       : prevCtx;
   }
@@ -320,7 +320,7 @@ function applyExtractedFiltersToContext(
     cluster: hasEntities
       ? {
           value: nextCluster,
-          provenance: 'auto' as const,
+          provenance: 'user' as const,
           stale: false,
           updated_at_version: nextVersion,
         }

@@ -97,6 +97,7 @@ export const WidgetRenderer: React.FC<WidgetRendererProps> = ({
 
   const [streamPaused, setStreamPaused] = useState(false);
   const [w02Filter, setW02Filter] = useState<string>('ALL');
+  const [w02Search, setW02Search] = useState<string>('');
   const [w03GroupBy, setW03GroupBy] = useState<'code' | 'gateway' | 'issuer'>('code');
   const [w03SelectedBar, setW03SelectedBar] = useState<string | null>(null);
   const [w15Note, setW15Note] = useState<string>('');
@@ -190,9 +191,20 @@ export const WidgetRenderer: React.FC<WidgetRendererProps> = ({
                   (cluster.merchant && t.merchantName === cluster.merchant)
               )
             : exactScoped;
-        const scopedTxns = clusterScoped.filter(
-          (t) => w02Filter === 'ALL' || t.errorCode === w02Filter || t.gateway === w02Filter
-        );
+        const searchQ = w02Search.trim().toLowerCase();
+        const scopedTxns = clusterScoped.filter((t) => {
+          const matchesChip =
+            w02Filter === 'ALL' || t.errorCode === w02Filter || t.gateway === w02Filter;
+          if (!matchesChip) return false;
+          if (!searchQ) return true;
+          return (
+            t.id.toLowerCase().includes(searchQ) ||
+            t.merchantName.toLowerCase().includes(searchQ) ||
+            t.gateway.toLowerCase().includes(searchQ) ||
+            t.issuer.toLowerCase().includes(searchQ) ||
+            t.errorCode.toLowerCase().includes(searchQ)
+          );
+        });
         const rows = scopedTxns.slice(0, size === 'L' ? 8 : 4);
         const scopedValueInr = scopedTxns.reduce((acc, t) => acc + t.amountInr, 0);
         return (
@@ -240,6 +252,15 @@ export const WidgetRenderer: React.FC<WidgetRendererProps> = ({
                 {formatInr(hasClusterScope ? scopedValueInr : snapshot.failedValueInr)} at risk
               </span>
             </div>
+
+            <input
+              type="search"
+              value={w02Search}
+              onChange={(e) => setW02Search(e.target.value)}
+              placeholder="Filter rows by merchant, gateway, error code, or ID..."
+              aria-label="Filter failed transactions"
+              className="w-full rounded-[4px] border border-[#E3E6EB] bg-[#F5F6F8] px-2.5 py-1.5 text-[12px] text-[#0F172A] placeholder:text-[#475569] focus:border-[#0F62FE] focus:bg-[#FFFFFF] focus:outline-none"
+            />
 
             <div className="divide-y divide-[#E3E6EB] rounded-[4px] border border-[#E3E6EB] overflow-hidden">
               {rows.length === 0 ? (
@@ -294,7 +315,28 @@ export const WidgetRenderer: React.FC<WidgetRendererProps> = ({
       }
 
       case 'W03': {
-        const data = snapshot.errorBreakdown.map((item) => ({
+        const cluster = investigationContext.cluster.value;
+        const hasClusterScope = investigationContext.cluster.provenance !== 'default';
+        const exactBreakdown = hasClusterScope
+          ? snapshot.errorBreakdown.filter((item) => {
+              if (cluster.gateway && item.gateway !== cluster.gateway) return false;
+              if (cluster.issuer && item.issuer !== cluster.issuer) return false;
+              if (cluster.error_code && item.code !== cluster.error_code) return false;
+              return true;
+            })
+          : snapshot.errorBreakdown;
+        const scopedBreakdown =
+          hasClusterScope && exactBreakdown.length === 0
+            ? snapshot.errorBreakdown.filter(
+                (item) =>
+                  (cluster.gateway && item.gateway === cluster.gateway) ||
+                  (cluster.issuer && item.issuer === cluster.issuer) ||
+                  (cluster.error_code && item.code === cluster.error_code)
+              )
+            : exactBreakdown;
+        const effectiveBreakdown =
+          scopedBreakdown.length > 0 ? scopedBreakdown : snapshot.errorBreakdown;
+        const data = effectiveBreakdown.map((item) => ({
           name:
             w03GroupBy === 'code'
               ? item.code
@@ -415,6 +457,23 @@ export const WidgetRenderer: React.FC<WidgetRendererProps> = ({
             </div>
 
             <div className="text-[15px] font-semibold text-[#0F172A]">{hyp.title}</div>
+            {investigationContext.cluster.provenance !== 'default' &&
+              investigationContext.cluster.value.refinement_chips.length > 0 && (
+                <div className="flex flex-wrap items-center gap-1.5 rounded-[4px] border border-[#0F62FE]/25 bg-[#0F62FE]/5 px-2.5 py-1.5 text-[12px] text-[#0F172A]">
+                  <span className="font-medium">Scoped to:</span>
+                  {investigationContext.cluster.value.refinement_chips.map((chip) => (
+                    <span
+                      key={chip}
+                      className="rounded-full bg-[#FFFFFF] px-2 py-0.5 text-[11px] font-medium text-[#0F62FE] ring-1 ring-[#0F62FE]/30"
+                    >
+                      {chip}
+                    </span>
+                  ))}
+                  <span className="ml-auto text-[11px] text-[#475569] tabular-nums">
+                    {investigationContext.cluster.value.failure_count} matching failures
+                  </span>
+                </div>
+              )}
             {density !== 'compact' && (
               <p className="text-[14px] text-[#475569] leading-relaxed max-w-[68ch]">
                 {hyp.description}
