@@ -424,21 +424,25 @@ export const LayoutRenderer: React.FC = () => {
                   </div>
                 </div>
               ) : (
-                <div className="grid grid-cols-12 gap-4 items-start">
-                  {slots.map((slot) => (
-                    <div
-                      key={slot.widget_id}
-                      style={{
-                        gridColumn: `span ${Math.min(slot.col_span, 12)} / span ${Math.min(
-                          slot.col_span,
-                          12
-                        )}`,
-                      }}
-                      className={contextVector.viewport === 'tablet' ? 'col-span-12 md:col-span-6' : ''}
-                    >
-                      {renderSlot(slot)}
-                    </div>
-                  ))}
+                <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-start">
+                  {slots.map((slot) => {
+                    const span = Math.min(slot.col_span, 12);
+                    const mdSpanClass =
+                      contextVector.viewport === 'tablet'
+                        ? 'md:col-span-6'
+                        : span === 12
+                        ? 'md:col-span-12'
+                        : span >= 8
+                        ? 'md:col-span-8'
+                        : span >= 6
+                        ? 'md:col-span-6'
+                        : 'md:col-span-4';
+                    return (
+                      <div key={slot.widget_id} className={`col-span-1 ${mdSpanClass}`}>
+                        {renderSlot(slot)}
+                      </div>
+                    );
+                  })}
                 </div>
               )}
             </motion.div>
