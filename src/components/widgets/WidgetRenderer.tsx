@@ -63,7 +63,7 @@ function toPlainAction(raw: string): string {
   return ACTION_PLAIN_LABELS[raw] ?? raw.replace(/\*$/, '');
 }
 
-export const WidgetRenderer: React.FC<WidgetRendererProps> = ({
+export const WidgetRenderer: React.FC<WidgetRendererProps> = React.memo(({
   widgetId,
   size,
   density,
@@ -1129,4 +1129,4 @@ export const WidgetRenderer: React.FC<WidgetRendererProps> = ({
       />
     </>
   );
-};
+});

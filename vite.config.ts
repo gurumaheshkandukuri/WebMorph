@@ -9,6 +9,9 @@ export default defineConfig({
     rolldownOptions: {
       output: {
         manualChunks(id) {
+          if (id.includes('node_modules/compromise') || id.includes('node_modules/fuse.js')) {
+            return 'vendor-nlp';
+          }
           if (id.includes('node_modules/recharts') || id.includes('node_modules/d3-')) {
             return 'vendor-recharts';
           }

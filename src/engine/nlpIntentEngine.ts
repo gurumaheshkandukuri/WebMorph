@@ -333,12 +333,12 @@ export function extractEntitiesFromQuery(rawText: string, normalized: string): E
   const tokens = normalized
     .replace(/[^a-z0-9_\s-]/g, ' ')
     .split(/\s+/)
-    .filter((t) => t.length >= 4);
+    .filter((t) => t.length >= 4)
+    .slice(0, 24);
   const bigrams: string[] = [];
   for (let i = 0; i < tokens.length - 1; i++) {
     bigrams.push(`${tokens[i]} ${tokens[i + 1]}`);
   }
-  const fuzzyEligible = ENTITY_LEXICON.filter((e) => e.fuzzyAllowed);
   for (const candidate of [...tokens, ...bigrams]) {
     if (isInsideNegation(candidate)) continue;
     const fuseHits = entityFuse.search(candidate, { limit: 1 });
@@ -350,10 +350,11 @@ export function extractEntitiesFromQuery(rawText: string, normalized: string): E
       }
       continue;
     }
-    // Check Damerau-Levenshtein / Jaro-Winkler / Phonetic ensemble
+    // Check Damerau-Levenshtein / Jaro-Winkler / Phonetic ensemble (length-bucketed)
     let bestEntry: EntityLexiconEntry | null = null;
     let bestScore = 0;
-    for (const entry of fuzzyEligible) {
+    for (const entry of FUZZY_ELIGIBLE_ENTITIES) {
+      if (Math.abs(candidate.length - entry.alias.length) > 3) continue;
       const { score } = scoreFuzzyPair(candidate, entry.alias);
       if (score >= 0.78 && score > bestScore) {
         bestScore = score;
@@ -410,8 +411,27 @@ export function extractEntitiesFromQuery(rawText: string, normalized: string): E
   };
 }
 
+const FUZZY_ELIGIBLE_ENTITIES = ENTITY_LEXICON.filter((e) => e.fuzzyAllowed);
+const NLP_PARSE_CACHE = new Map<string, IntentObject>();
+const TYPEAHEAD_CACHE = new Map<string, TypeaheadSuggestion[]>();
+
 export function parseIntentWithNLP(rawText: string): IntentObject {
   const normalized = rawText.trim().toLowerCase().replace(/\s+/g, ' ');
+  const cached = NLP_PARSE_CACHE.get(normalized);
+  if (cached) {
+    return { ...cached, raw_text: rawText };
+  }
+
+  const result = parseIntentWithNLPUncached(rawText, normalized);
+  if (NLP_PARSE_CACHE.size >= 256) {
+    const oldest = NLP_PARSE_CACHE.keys().next().value;
+    if (oldest !== undefined) NLP_PARSE_CACHE.delete(oldest);
+  }
+  NLP_PARSE_CACHE.set(normalized, result);
+  return result;
+}
+
+function parseIntentWithNLPUncached(rawText: string, normalized: string): IntentObject {
 
   if (
     normalized === '' ||
@@ -868,6 +888,10 @@ const typeaheadFuse = new Fuse(TYPEAHEAD_CATALOG, {
 
 export function getTypeaheadSuggestions(query: string): TypeaheadSuggestion[] {
   const trimmed = query.trim();
+  const cacheKey = trimmed.toLowerCase();
+  const cached = TYPEAHEAD_CACHE.get(cacheKey);
+  if (cached) return cached;
+
   if (trimmed.length < 2) {
     return TYPEAHEAD_CATALOG.filter((item) => item.category === 'Workflow');
   }
@@ -926,5 +950,11 @@ export function getTypeaheadSuggestions(query: string): TypeaheadSuggestion[] {
     }
   }
 
-  return results.slice(0, 6);
+  const finalResults = results.slice(0, 6);
+  if (TYPEAHEAD_CACHE.size >= 256) {
+    const oldest = TYPEAHEAD_CACHE.keys().next().value;
+    if (oldest !== undefined) TYPEAHEAD_CACHE.delete(oldest);
+  }
+  TYPEAHEAD_CACHE.set(cacheKey, finalResults);
+  return finalResults;
 }

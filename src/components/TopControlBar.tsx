@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useDeferredValue, useEffect, useRef, useState } from 'react';
 import {
   Accessibility,
   Activity,
@@ -81,8 +81,10 @@ export const TopControlBar: React.FC<TopControlBarProps> = ({
     setIntent(text, 'intent_suggestion');
   };
 
-  const liveSuggestions = getTypeaheadSuggestions(draftIntent);
-  const livePreview = draftIntent.trim().length >= 2 ? parseIntentWithNLP(draftIntent) : null;
+  const deferredDraft = useDeferredValue(draftIntent);
+  const liveSuggestions = getTypeaheadSuggestions(deferredDraft);
+  const livePreview =
+    deferredDraft.trim().length >= 2 ? parseIntentWithNLP(deferredDraft) : null;
   const previewFilters = livePreview?.extracted_filters;
 
   const renderHighlightedLabel = (label: string, ranges?: Array<[number, number]>) => {

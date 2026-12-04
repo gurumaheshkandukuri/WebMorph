@@ -13,7 +13,7 @@ interface WidgetCardShellProps {
   children: React.ReactNode;
 }
 
-export const WidgetCardShell: React.FC<WidgetCardShellProps> = ({
+export const WidgetCardShell: React.FC<WidgetCardShellProps> = React.memo(({
   widget,
   size,
   density,
@@ -166,4 +166,4 @@ export const WidgetCardShell: React.FC<WidgetCardShellProps> = ({
       </div>
     </motion.section>
   );
-};
+});
