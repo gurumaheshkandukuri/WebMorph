@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { motion } from 'framer-motion';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -82,7 +83,6 @@ export const WidgetRenderer: React.FC<WidgetRendererProps> = React.memo(({
     setTableViewW09,
     selectTransaction,
     addRefinementChip,
-    clearClusterFilters,
     setSearchTextFilter,
     pinHypothesis,
     confirmDiagnosis,
@@ -223,28 +223,6 @@ export const WidgetRenderer: React.FC<WidgetRendererProps> = React.memo(({
         const scopedValueInr = scopedTxns.reduce((acc, t) => acc + t.amountInr, 0);
         return (
           <div className="space-y-2.5">
-            {hasClusterScope && cluster.refinement_chips.length > 0 && (
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-[4px] border border-[#0F62FE]/25 bg-[#0F62FE]/5 px-2.5 py-1.5 text-[12px]">
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="font-medium text-[#0F172A]">Scoped:</span>
-                  {cluster.refinement_chips.map((c) => (
-                    <span
-                      key={c}
-                      className="rounded-full bg-[#FFFFFF] px-2 py-0.5 text-[11px] font-medium text-[#0F62FE] ring-1 ring-[#0F62FE]/30"
-                    >
-                      {c}
-                    </span>
-                  ))}
-                </div>
-                <button
-                  type="button"
-                  onClick={clearClusterFilters}
-                  className="text-[11px] font-medium text-[#475569] hover:text-[#0F172A]"
-                >
-                  Clear
-                </button>
-              </div>
-            )}
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-1">
                 {['ALL', 'GW_TIMEOUT', '91', 'PayNova'].map((f) => (
@@ -282,12 +260,20 @@ export const WidgetRenderer: React.FC<WidgetRendererProps> = React.memo(({
                   No matching failures in the current scope.
                 </div>
               ) : null}
-              {rows.map((txn) => {
+              {rows.map((txn, rowIdx) => {
                 const selected = selectedTxnId === txn.id;
                 return (
-                  <button
+                  <motion.button
                     key={txn.id}
                     type="button"
+                    initial={contextVector.reduced_motion ? false : { opacity: 0, x: -6 }}
+                    animate={{ opacity: 1, x: 0 }}
+                    transition={
+                      contextVector.reduced_motion
+                        ? { duration: 0.05 }
+                        : { duration: 0.16, delay: Math.min(rowIdx * 0.025, 0.2), ease: [0.2, 0, 0, 1] }
+                    }
+                    whileTap={contextVector.reduced_motion ? undefined : { scale: 0.995 }}
                     onClick={() => {
                       selectTransaction(selected ? null : txn.id);
                       addRefinementChip(
@@ -320,7 +306,7 @@ export const WidgetRenderer: React.FC<WidgetRendererProps> = React.memo(({
                         {formatInr(txn.amountInr)}
                       </span>
                     </div>
-                  </button>
+                  </motion.button>
                 );
               })}
             </div>

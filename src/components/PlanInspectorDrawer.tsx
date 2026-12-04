@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { CheckCircle2, X, XCircle } from 'lucide-react';
 import { WIDGET_MAP } from '../data/widgetRegistry';
 import { useWebMorphStore } from '../store/useWebMorphStore';
+import { playSuccessChime } from '../utils/soundFx';
 
 const RULE_PLAIN_ENGLISH: Record<string, string> = {
   A1: 'High Contrast active: thickened borders and increased text contrast',
@@ -338,7 +339,10 @@ export const PlanInspectorDrawer: React.FC = () => {
             </div>
             <button
               type="button"
-              onClick={runDeterminismSelfTest}
+              onClick={() => {
+                runDeterminismSelfTest();
+                playSuccessChime(false);
+              }}
               className="rounded-[4px] bg-[#0F172A] px-3 py-1.5 text-[12px] font-medium text-[#F5F6F8] hover:bg-[#1E293B]"
             >
               100x Determinism Self-Test

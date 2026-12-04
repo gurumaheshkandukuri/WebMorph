@@ -66,11 +66,21 @@ export const WidgetCardShell: React.FC<WidgetCardShellProps> = React.memo(({
       transition={transition}
       onMouseEnter={() => setHoveredWidgetId(widget.id)}
       onMouseLeave={() => setHoveredWidgetId(null)}
+      whileHover={contextVector.reduced_motion ? undefined : { y: -1 }}
       aria-label={widget.name}
       className={`wm-card group relative min-w-0 rounded-[8px] border bg-[#FFFFFF] transition-colors ${paddingClass} ${
         isPrimary ? 'wm-card-primary border-[#E3E6EB]' : 'border-[#E3E6EB]'
       } ${isHovered ? 'ring-2 ring-[#0F62FE]' : ''}`}
     >
+      {isPrimary && (
+        <motion.div
+          initial={contextVector.reduced_motion ? false : { scaleX: 0 }}
+          animate={{ scaleX: 1 }}
+          transition={{ duration: 0.3, ease: [0.2, 0, 0, 1] }}
+          style={{ transformOrigin: 'left' }}
+          className="absolute inset-x-0 top-0 h-[2px] rounded-t-[8px] bg-[#0F62FE]"
+        />
+      )}
       {/* Header */}
       <div className="flex items-start justify-between gap-2 pb-2.5 border-b border-[#E3E6EB]">
         <motion.div layout="position" className="min-w-0">

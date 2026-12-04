@@ -16,6 +16,7 @@ import { WIDGET_MAP } from '../data/widgetRegistry';
 import { STEPPER_STEPS } from '../engine/playbooks';
 import { useWebMorphStore } from '../store/useWebMorphStore';
 import type { HypothesisId, SlotAssignment } from '../types/webmorph';
+import { playClickTick } from '../utils/soundFx';
 import { WidgetRenderer } from './widgets/WidgetRenderer';
 
 const HYPOTHESIS_PLAIN_NAMES: Record<HypothesisId, string> = {
@@ -40,8 +41,6 @@ export const LayoutRenderer: React.FC = () => {
     setLayoutLocked,
     selectTransaction,
     setParkedTrayOpen,
-    setInspectorOpen,
-    clearClusterFilters,
     exitWorkflow,
   } = useWebMorphStore();
 
@@ -52,6 +51,7 @@ export const LayoutRenderer: React.FC = () => {
 
   const [stepDirection, setStepDirection] = useState(1);
   const goToStep = (nextStep: number, skipped = false) => {
+    playClickTick(contextVector.reduced_motion);
     setStepDirection(nextStep >= contextVector.active_step ? 1 : -1);
     setActiveStep(nextStep, skipped);
   };
@@ -123,15 +123,25 @@ export const LayoutRenderer: React.FC = () => {
       ? 'max-w-[860px] border-x border-[#E3E6EB] bg-[#F5F6F8] p-4'
       : 'max-w-[1600px] px-4';
 
-  const renderSlot = (slot: SlotAssignment) => (
-    <WidgetRenderer
-      key={slot.widget_id}
-      widgetId={slot.widget_id}
-      size={slot.size}
-      density={slot.density}
-      score={slot.score}
-      isPrimary={slot.is_primary}
-    />
+  const renderSlot = (slot: SlotAssignment, idx = 0) => (
+    <motion.div
+      key={`${plan.plan_id}-${slot.widget_id}`}
+      initial={contextVector.reduced_motion ? false : { opacity: 0, y: 12, scale: 0.985 }}
+      animate={{ opacity: 1, y: 0, scale: 1 }}
+      transition={
+        contextVector.reduced_motion
+          ? { duration: 0.05 }
+          : { duration: 0.24, delay: Math.min(idx * 0.045, 0.27), ease: [0.2, 0, 0, 1] }
+      }
+    >
+      <WidgetRenderer
+        widgetId={slot.widget_id}
+        size={slot.size}
+        density={slot.density}
+        score={slot.score}
+        isPrimary={slot.is_primary}
+      />
+    </motion.div>
   );
 
   const urgencyLabel =
@@ -151,7 +161,11 @@ export const LayoutRenderer: React.FC = () => {
     >
       {/* "Why this layout" strip after a morph */}
       {plan.playbook_id !== 'DEFAULT' && (
-        <div
+        <motion.div
+          key={`summary-${plan.plan_id}`}
+          initial={contextVector.reduced_motion ? false : { opacity: 0, y: -6 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.2, ease: [0.2, 0, 0, 1] }}
           data-testid="wm-summary-strip"
           className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-[8px] border border-[#E3E6EB] bg-[#FFFFFF] px-4 py-2.5 text-[13px] text-[#475569]"
         >
@@ -184,14 +198,7 @@ export const LayoutRenderer: React.FC = () => {
               </span>
             )}
           </div>
-          <button
-            type="button"
-            onClick={() => setInspectorOpen(true)}
-            className="text-[12px] font-medium text-[#0F62FE] hover:underline underline-offset-2"
-          >
-            Why This Layout?
-          </button>
-        </div>
+        </motion.div>
       )}
 
       {/* Missing Data Role Placeholders */}
@@ -352,24 +359,6 @@ export const LayoutRenderer: React.FC = () => {
               <span className="rounded-full border border-[#BBF7D0] bg-[#DCFCE7] px-2.5 py-0.5 text-[#166534]">
                 Diagnosis: {HYPOTHESIS_PLAIN_NAMES[investigationContext.hypothesis.value.id]}
               </span>
-              {investigationContext.cluster.value.refinement_chips.map((chip) => (
-                <span
-                  key={chip}
-                  data-testid="wm-context-filter-chip"
-                  className="rounded-full border border-[#0F62FE]/30 bg-[#0F62FE]/10 px-2.5 py-0.5 font-medium text-[#0F62FE]"
-                >
-                  Filter: {chip}
-                </span>
-              ))}
-              {investigationContext.cluster.provenance !== 'default' && (
-                <button
-                  type="button"
-                  onClick={clearClusterFilters}
-                  className="rounded-[4px] border border-[#E3E6EB] bg-[#FFFFFF] px-2 py-0.5 text-[11px] font-medium text-[#475569] hover:text-[#0F172A]"
-                >
-                  Clear filters
-                </button>
-              )}
             </div>
 
             {/* Inherited Values Banner */}

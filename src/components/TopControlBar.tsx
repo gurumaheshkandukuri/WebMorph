@@ -1,4 +1,5 @@
 import React, { useDeferredValue, useEffect, useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
 import {
   Accessibility,
   Activity,
@@ -10,10 +11,18 @@ import {
   Search,
   SlidersHorizontal,
   Undo2,
+  Volume2,
+  VolumeX,
   X,
 } from 'lucide-react';
 import { getTypeaheadSuggestions, parseIntentWithNLP } from '../engine/nlpIntentEngine';
 import { useWebMorphStore } from '../store/useWebMorphStore';
+import {
+  isSoundEnabled,
+  playClickTick,
+  playWhooshSound,
+  setSoundEnabled,
+} from '../utils/soundFx';
 
 interface TopControlBarProps {
   draftIntent: string;
@@ -47,6 +56,7 @@ export const TopControlBar: React.FC<TopControlBarProps> = ({
   const [suggestionsOpen, setSuggestionsOpen] = useState(false);
   const [activeSuggestionIdx, setActiveSuggestionIdx] = useState(-1);
   const [a11yMenuOpen, setA11yMenuOpen] = useState(false);
+  const [soundOn, setSoundOn] = useState(isSoundEnabled);
   const a11yRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLDivElement>(null);
 
@@ -71,6 +81,7 @@ export const TopControlBar: React.FC<TopControlBarProps> = ({
     }
     setSuggestionsOpen(false);
     setActiveSuggestionIdx(-1);
+    playWhooshSound(contextVector.reduced_motion);
     setIntent(draftIntent, 'user_intent_bar');
   };
 
@@ -78,6 +89,7 @@ export const TopControlBar: React.FC<TopControlBarProps> = ({
     setDraftIntent(text);
     setSuggestionsOpen(false);
     setActiveSuggestionIdx(-1);
+    playWhooshSound(contextVector.reduced_motion);
     setIntent(text, 'intent_suggestion');
   };
 
@@ -401,10 +413,34 @@ export const TopControlBar: React.FC<TopControlBarProps> = ({
             )}
           </div>
 
+          {/* Sound FX Toggle */}
+          <button
+            type="button"
+            onClick={() => {
+              const next = !soundOn;
+              setSoundEnabled(next);
+              setSoundOn(next);
+              if (next) playClickTick(contextVector.reduced_motion);
+            }}
+            aria-label={soundOn ? 'Mute sound effects' : 'Enable sound effects'}
+            title={soundOn ? 'Sound FX on' : 'Sound FX muted'}
+            style={{ minHeight: `${minTarget}px` }}
+            className="inline-flex items-center justify-center rounded-[4px] border border-[#E3E6EB] bg-[#FFFFFF] px-2 text-[#475569] hover:bg-[#F5F6F8] hover:text-[#0F172A]"
+          >
+            {soundOn ? (
+              <Volume2 className="h-4 w-4" strokeWidth={1.5} />
+            ) : (
+              <VolumeX className="h-4 w-4" strokeWidth={1.5} />
+            )}
+          </button>
+
           {/* Context Simulator Drawer Button */}
           <button
             type="button"
-            onClick={onToggleSimulation}
+            onClick={() => {
+              playClickTick(contextVector.reduced_motion);
+              onToggleSimulation();
+            }}
             style={{ minHeight: `${minTarget}px` }}
             className={`inline-flex items-center gap-1.5 rounded-[4px] border px-2.5 py-1.5 text-[13px] font-medium ${
               simulationOpen
@@ -456,29 +492,48 @@ export const TopControlBar: React.FC<TopControlBarProps> = ({
             searchTextFilter.trim().length > 0) && (
             <div className="flex flex-wrap items-center gap-1.5" data-testid="wm-header-filter-pills">
               <span className="text-[#475569]">Active filters:</span>
-              {investigationContext.cluster.value.refinement_chips.map((chip) => (
-                <button
-                  key={chip}
-                  type="button"
-                  onClick={clearClusterFilters}
-                  title="Clear active search filter"
-                  className="inline-flex items-center gap-1 rounded-full border border-[#0F172A]/20 bg-[#0F172A] px-2.5 py-0.5 text-[11px] font-medium text-[#FFFFFF]"
-                >
-                  <span>{chip}</span>
-                  <X className="h-3 w-3" strokeWidth={1.75} />
-                </button>
-              ))}
-              {searchTextFilter.trim().length > 0 && (
-                <button
-                  type="button"
-                  onClick={clearClusterFilters}
-                  title="Clear text filter"
-                  className="inline-flex items-center gap-1 rounded-full border border-[#0F172A]/20 bg-[#0F172A] px-2.5 py-0.5 text-[11px] font-medium text-[#FFFFFF]"
-                >
-                  <span>Query: {searchTextFilter}</span>
-                  <X className="h-3 w-3" strokeWidth={1.75} />
-                </button>
-              )}
+              <AnimatePresence>
+                {investigationContext.cluster.value.refinement_chips.map((chip, idx) => (
+                  <motion.button
+                    key={chip}
+                    type="button"
+                    initial={contextVector.reduced_motion ? false : { opacity: 0, scale: 0.88, y: -3 }}
+                    animate={{ opacity: 1, scale: 1, y: 0 }}
+                    exit={contextVector.reduced_motion ? undefined : { opacity: 0, scale: 0.88 }}
+                    transition={{ duration: 0.16, delay: idx * 0.03 }}
+                    whileTap={contextVector.reduced_motion ? undefined : { scale: 0.96 }}
+                    onClick={() => {
+                      playClickTick(contextVector.reduced_motion);
+                      clearClusterFilters();
+                    }}
+                    title="Clear active search filter"
+                    className="inline-flex items-center gap-1 rounded-full border border-[#0F172A]/20 bg-[#0F172A] px-2.5 py-0.5 text-[11px] font-medium text-[#FFFFFF]"
+                  >
+                    <span>{chip}</span>
+                    <X className="h-3 w-3" strokeWidth={1.75} />
+                  </motion.button>
+                ))}
+                {searchTextFilter.trim().length > 0 && (
+                  <motion.button
+                    key="query-pill"
+                    type="button"
+                    initial={contextVector.reduced_motion ? false : { opacity: 0, scale: 0.88, y: -3 }}
+                    animate={{ opacity: 1, scale: 1, y: 0 }}
+                    exit={contextVector.reduced_motion ? undefined : { opacity: 0, scale: 0.88 }}
+                    transition={{ duration: 0.16 }}
+                    whileTap={contextVector.reduced_motion ? undefined : { scale: 0.96 }}
+                    onClick={() => {
+                      playClickTick(contextVector.reduced_motion);
+                      clearClusterFilters();
+                    }}
+                    title="Clear text filter"
+                    className="inline-flex items-center gap-1 rounded-full border border-[#0F172A]/20 bg-[#0F172A] px-2.5 py-0.5 text-[11px] font-medium text-[#FFFFFF]"
+                  >
+                    <span>Query: {searchTextFilter}</span>
+                    <X className="h-3 w-3" strokeWidth={1.75} />
+                  </motion.button>
+                )}
+              </AnimatePresence>
             </div>
           )}
         </div>
