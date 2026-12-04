@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import nlpEngineRaw from '../nlpIntentEngine.ts?raw';
 import { parseIntent } from '../compiler';
+import { getTypeaheadSuggestions } from '../nlpIntentEngine';
 import { useWebMorphStore } from '../../store/useWebMorphStore';
 
 describe('Tier 1 NLP Intent & Entity Extraction Engine', () => {
@@ -83,5 +84,23 @@ describe('Tier 1 NLP Intent & Entity Extraction Engine', () => {
     state.clearClusterFilters();
     expect(useWebMorphStore.getState().investigationContext.cluster.provenance).toBe('default');
     expect(useWebMorphStore.getState().investigationContext.cluster.value.refinement_chips).toEqual([]);
+  });
+
+  it('N-NLP-6: Live typeahead suggestions & TXN- ID fallback search', () => {
+    const paySuggestions = getTypeaheadSuggestions('pay');
+    expect(paySuggestions.some((s) => s.label === 'PayNova' && s.category === 'Gateway')).toBe(true);
+
+    const merSuggestions = getTypeaheadSuggestions('merid');
+    expect(merSuggestions.some((s) => s.label === 'Meridian Bank' && s.category === 'Issuer')).toBe(true);
+
+    const txnSuggestions = getTypeaheadSuggestions('TXN-10');
+    expect(txnSuggestions[0]?.category).toBe('Transaction');
+
+    // Direct TXN- ID query morphs to Investigate (A) and sets searchTextFilter
+    const store = useWebMorphStore.getState();
+    store.setIntent('TXN-1002');
+    const txnState = useWebMorphStore.getState();
+    expect(txnState.plan.playbook_id).toBe('A');
+    expect(txnState.searchTextFilter).toBe('TXN-1002');
   });
 });

@@ -76,12 +76,14 @@ export const WidgetRenderer: React.FC<WidgetRendererProps> = ({
     investigationContext,
     plan,
     selectedTxnId,
+    searchTextFilter,
     actionLog,
     setIntent,
     setTableViewW09,
     selectTransaction,
     addRefinementChip,
     clearClusterFilters,
+    setSearchTextFilter,
     pinHypothesis,
     confirmDiagnosis,
     selectFocusEvent,
@@ -97,7 +99,6 @@ export const WidgetRenderer: React.FC<WidgetRendererProps> = ({
 
   const [streamPaused, setStreamPaused] = useState(false);
   const [w02Filter, setW02Filter] = useState<string>('ALL');
-  const [w02Search, setW02Search] = useState<string>('');
   const [w03GroupBy, setW03GroupBy] = useState<'code' | 'gateway' | 'issuer'>('code');
   const [w03SelectedBar, setW03SelectedBar] = useState<string | null>(null);
   const [w15Note, setW15Note] = useState<string>('');
@@ -191,7 +192,7 @@ export const WidgetRenderer: React.FC<WidgetRendererProps> = ({
                   (cluster.merchant && t.merchantName === cluster.merchant)
               )
             : exactScoped;
-        const searchQ = w02Search.trim().toLowerCase();
+        const searchQ = searchTextFilter.trim().toLowerCase();
         const scopedTxns = clusterScoped.filter((t) => {
           const matchesChip =
             w02Filter === 'ALL' || t.errorCode === w02Filter || t.gateway === w02Filter;
@@ -255,8 +256,8 @@ export const WidgetRenderer: React.FC<WidgetRendererProps> = ({
 
             <input
               type="search"
-              value={w02Search}
-              onChange={(e) => setW02Search(e.target.value)}
+              value={searchTextFilter}
+              onChange={(e) => setSearchTextFilter(e.target.value)}
               placeholder="Filter rows by merchant, gateway, error code, or ID..."
               aria-label="Filter failed transactions"
               className="w-full rounded-[4px] border border-[#E3E6EB] bg-[#F5F6F8] px-2.5 py-1.5 text-[12px] text-[#0F172A] placeholder:text-[#475569] focus:border-[#0F62FE] focus:bg-[#FFFFFF] focus:outline-none"
@@ -973,13 +974,23 @@ export const WidgetRenderer: React.FC<WidgetRendererProps> = ({
         );
 
       case 'W14': {
-        const merchants = [
-          { name: 'ZestBite Food Delivery', val: 840_000, pin: 'Pinned to PayNova (no fallback)' },
-          { name: 'SkyHop Travel', val: 760_000, pin: 'Fallback ready' },
-          { name: 'CartWave E-Commerce', val: 620_000, pin: 'Fallback ready' },
-          { name: 'LearnSphere EdTech', val: 310_000, pin: 'Fallback ready' },
-          { name: 'GridPulse Utilities', val: 240_000, pin: 'Fallback ready' },
+        const allMerchants = [
+          { name: 'ZestBite Food Delivery', val: 840_000, pin: 'Pinned to PayNova (no fallback)', gw: 'PayNova' },
+          { name: 'SkyHop Travel', val: 760_000, pin: 'Fallback ready', gw: 'BlueArc' },
+          { name: 'CartWave E-Commerce', val: 620_000, pin: 'Fallback ready', gw: 'PayNova' },
+          { name: 'LearnSphere EdTech', val: 310_000, pin: 'Fallback ready', gw: 'Zephyr' },
+          { name: 'GridPulse Utilities', val: 240_000, pin: 'Fallback ready', gw: 'Astra' },
         ];
+        const cluster = investigationContext.cluster.value;
+        const hasScope = investigationContext.cluster.provenance !== 'default';
+        const filteredMerchants = hasScope
+          ? allMerchants.filter((m) => {
+              if (cluster.merchant && m.name !== cluster.merchant) return false;
+              if (cluster.gateway && m.gw !== cluster.gateway) return false;
+              return true;
+            })
+          : allMerchants;
+        const merchants = filteredMerchants.length > 0 ? filteredMerchants : allMerchants;
         return (
           <div className="overflow-x-auto rounded-[4px] border border-[#E3E6EB]">
             <table className="w-full text-left text-[13px] tabular-nums">

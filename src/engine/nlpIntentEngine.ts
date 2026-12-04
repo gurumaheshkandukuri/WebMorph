@@ -397,14 +397,26 @@ export function parseIntentWithNLP(rawText: string): IntentObject {
     }
   }
 
-  // 4. Domain entity presence reinforces Investigation (A) if no Report/Incident cues dominate
+  // 4. Domain entity presence or TXN- ID reinforces Investigation (A) if no Report/Incident cues dominate
+  const txnIdMatch = rawText.match(/\b(txn-[a-z0-9-]*)\b/i);
+  if (txnIdMatch) {
+    scores.A += 0.72;
+    signals.push({
+      term: txnIdMatch[1].toUpperCase(),
+      matched_to: 'transaction_id_lookup',
+      playbook: 'A',
+      match_type: 'exact',
+      score: 0.72,
+    });
+  }
+
   const entityCount =
     extracted_filters.gateways.length +
     extracted_filters.issuers.length +
     extracted_filters.error_codes.length +
     extracted_filters.merchants.length;
   if (entityCount > 0 && scores.C < 0.45 && scores.B < 0.45) {
-    const entityBoost = Math.min(0.32, entityCount * 0.16);
+    const entityBoost = Math.max(0.64, Math.min(0.85, entityCount * 0.34));
     scores.A += entityBoost;
     signals.push({
       term: [
@@ -506,4 +518,241 @@ export function parseIntentWithNLP(rawText: string): IntentObject {
     extracted_filters,
     nlp_signals: signals,
   };
+}
+
+export interface TypeaheadSuggestion {
+  id: string;
+  label: string;
+  category: 'Gateway' | 'Issuer' | 'Merchant' | 'Error Code' | 'Workflow' | 'Transaction';
+  query: string;
+  playbookLabel: 'Investigate' | 'Monitor Incident' | 'Executive Report';
+  description: string;
+}
+
+const TYPEAHEAD_CATALOG: TypeaheadSuggestion[] = [
+  // Gateways
+  {
+    id: 'gw-paynova',
+    label: 'PayNova',
+    category: 'Gateway',
+    query: 'Investigate PayNova failures',
+    playbookLabel: 'Investigate',
+    description: 'Filter failures and latency by PayNova gateway',
+  },
+  {
+    id: 'gw-bluearc',
+    label: 'BlueArc',
+    category: 'Gateway',
+    query: 'Investigate BlueArc failures',
+    playbookLabel: 'Investigate',
+    description: 'Filter failures and latency by BlueArc gateway',
+  },
+  {
+    id: 'gw-zephyr',
+    label: 'Zephyr',
+    category: 'Gateway',
+    query: 'Investigate Zephyr failures',
+    playbookLabel: 'Investigate',
+    description: 'Filter failures and latency by Zephyr gateway',
+  },
+  {
+    id: 'gw-astra',
+    label: 'Astra',
+    category: 'Gateway',
+    query: 'Investigate Astra failures',
+    playbookLabel: 'Investigate',
+    description: 'Filter failures and latency by Astra gateway',
+  },
+  // Issuers
+  {
+    id: 'iss-meridian',
+    label: 'Meridian Bank',
+    category: 'Issuer',
+    query: 'Check Meridian Bank failures',
+    playbookLabel: 'Investigate',
+    description: 'Scope to Meridian Bank BINs and code 91 declines',
+  },
+  {
+    id: 'iss-hdfc',
+    label: 'HDFC Retail',
+    category: 'Issuer',
+    query: 'Check HDFC Retail failures',
+    playbookLabel: 'Investigate',
+    description: 'Scope to HDFC Retail issuer declines',
+  },
+  {
+    id: 'iss-icici',
+    label: 'ICICI Prime',
+    category: 'Issuer',
+    query: 'Check ICICI Prime failures',
+    playbookLabel: 'Investigate',
+    description: 'Scope to ICICI Prime issuer declines',
+  },
+  {
+    id: 'iss-sbi',
+    label: 'SBI Cards',
+    category: 'Issuer',
+    query: 'Check SBI Cards failures',
+    playbookLabel: 'Investigate',
+    description: 'Scope to SBI Cards issuer declines',
+  },
+  // Merchants / Verticals
+  {
+    id: 'mer-food',
+    label: 'ZestBite Food Delivery',
+    category: 'Merchant',
+    query: 'Investigate Food Delivery failures',
+    playbookLabel: 'Investigate',
+    description: 'Filter to Food Delivery merchant impact and transactions',
+  },
+  {
+    id: 'mer-travel',
+    label: 'SkyHop Travel',
+    category: 'Merchant',
+    query: 'Investigate Travel failures',
+    playbookLabel: 'Investigate',
+    description: 'Filter to Travel merchant impact and transactions',
+  },
+  {
+    id: 'mer-ecom',
+    label: 'CartWave E-Commerce',
+    category: 'Merchant',
+    query: 'Investigate E-Commerce failures',
+    playbookLabel: 'Investigate',
+    description: 'Filter to E-Commerce merchant impact and transactions',
+  },
+  {
+    id: 'mer-edtech',
+    label: 'LearnSphere EdTech',
+    category: 'Merchant',
+    query: 'Investigate EdTech failures',
+    playbookLabel: 'Investigate',
+    description: 'Filter to EdTech merchant impact and transactions',
+  },
+  {
+    id: 'mer-util',
+    label: 'GridPulse Utilities',
+    category: 'Merchant',
+    query: 'Investigate Utilities failures',
+    playbookLabel: 'Investigate',
+    description: 'Filter to Utilities merchant impact and transactions',
+  },
+  {
+    id: 'mer-saas',
+    label: 'CloudStack SaaS',
+    category: 'Merchant',
+    query: 'Investigate SaaS failures',
+    playbookLabel: 'Investigate',
+    description: 'Filter to SaaS merchant impact and transactions',
+  },
+  // Error codes
+  {
+    id: 'err-timeout',
+    label: 'GW_TIMEOUT (Gateway Timeout)',
+    category: 'Error Code',
+    query: 'Investigate GW_TIMEOUT failures',
+    playbookLabel: 'Investigate',
+    description: 'Filter transactions with gateway timeout errors',
+  },
+  {
+    id: 'err-91',
+    label: 'Code 91 (Issuer Unavailable)',
+    category: 'Error Code',
+    query: 'Investigate code 91 failures',
+    playbookLabel: 'Investigate',
+    description: 'Filter transactions with issuer code 91 declines',
+  },
+  {
+    id: 'err-risk',
+    label: 'RISK_DECLINE (Risk Rule)',
+    category: 'Error Code',
+    query: 'Investigate RISK_DECLINE failures',
+    playbookLabel: 'Investigate',
+    description: 'Filter transactions blocked by risk rules',
+  },
+  {
+    id: 'err-5xx',
+    label: 'GW_5XX (Gateway 5xx Error)',
+    category: 'Error Code',
+    query: 'Investigate GW_5XX failures',
+    playbookLabel: 'Investigate',
+    description: 'Filter transactions with gateway 5xx errors',
+  },
+  // Workflows
+  {
+    id: 'wf-investigate',
+    label: "Investigate today's failed transactions",
+    category: 'Workflow',
+    query: "Investigate today's failed transactions",
+    playbookLabel: 'Investigate',
+    description: 'Guided 4-step root-cause investigation',
+  },
+  {
+    id: 'wf-incident',
+    label: 'Monitor live outage / incident',
+    category: 'Workflow',
+    query: 'Monitor during the incident',
+    playbookLabel: 'Monitor Incident',
+    description: 'Live incident triage board with action rail',
+  },
+  {
+    id: 'wf-report',
+    label: 'Weekly summary for the board',
+    category: 'Workflow',
+    query: 'Weekly summary for the board',
+    playbookLabel: 'Executive Report',
+    description: 'Read-only executive briefing for leadership',
+  },
+];
+
+const typeaheadFuse = new Fuse(TYPEAHEAD_CATALOG, {
+  keys: ['label', 'category', 'query', 'description'],
+  threshold: 0.35,
+  includeScore: true,
+  ignoreLocation: true,
+  minMatchCharLength: 2,
+});
+
+export function getTypeaheadSuggestions(query: string): TypeaheadSuggestion[] {
+  const trimmed = query.trim();
+  if (trimmed.length < 2) {
+    return TYPEAHEAD_CATALOG.filter((item) => item.category === 'Workflow');
+  }
+
+  const results: TypeaheadSuggestion[] = [];
+  const seen = new Set<string>();
+
+  if (/^txn-/i.test(trimmed)) {
+    const upper = trimmed.toUpperCase();
+    results.push({
+      id: `txn-${upper}`,
+      label: `Transaction ${upper}`,
+      category: 'Transaction',
+      query: upper,
+      playbookLabel: 'Investigate',
+      description: `Open investigation and filter failed transactions matching ${upper}`,
+    });
+  }
+
+  const qLower = trimmed.toLowerCase();
+  for (const item of TYPEAHEAD_CATALOG) {
+    if (
+      item.label.toLowerCase().includes(qLower) ||
+      item.query.toLowerCase().includes(qLower)
+    ) {
+      if (!seen.has(item.id)) {
+        seen.add(item.id);
+        results.push(item);
+      }
+    }
+  }
+
+  for (const hit of typeaheadFuse.search(trimmed, { limit: 6 })) {
+    if (!seen.has(hit.item.id)) {
+      seen.add(hit.item.id);
+      results.push(hit.item);
+    }
+  }
+
+  return results.slice(0, 6);
 }

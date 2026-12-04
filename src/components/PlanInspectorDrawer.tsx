@@ -107,7 +107,7 @@ export const PlanInspectorDrawer: React.FC = () => {
           onClick={() => setActiveTab('summary')}
           className={`rounded-[4px] px-3 py-1.5 text-[13px] font-medium transition-colors ${
             activeTab === 'summary'
-              ? 'bg-[#0F62FE] text-[#FFFFFF]'
+              ? 'bg-[#0F172A] text-[#F5F6F8]'
               : 'text-[#475569] hover:bg-[#F5F6F8] hover:text-[#0F172A]'
           }`}
         >
@@ -118,7 +118,7 @@ export const PlanInspectorDrawer: React.FC = () => {
           onClick={() => setActiveTab('trace')}
           className={`rounded-[4px] px-3 py-1.5 text-[13px] font-medium transition-colors ${
             activeTab === 'trace'
-              ? 'bg-[#0F62FE] text-[#FFFFFF]'
+              ? 'bg-[#0F172A] text-[#F5F6F8]'
               : 'text-[#475569] hover:bg-[#F5F6F8] hover:text-[#0F172A]'
           }`}
         >
@@ -274,7 +274,7 @@ export const PlanInspectorDrawer: React.FC = () => {
         <button
           type="button"
           onClick={replayCompile}
-          className="rounded-[4px] bg-[#0F62FE] px-2.5 py-1 text-[12px] font-medium text-[#FFFFFF] hover:bg-[#0353E9]"
+          className="rounded-[4px] bg-[#0F172A] px-2.5 py-1 text-[12px] font-medium text-[#F5F6F8] hover:bg-[#1E293B]"
         >
           Replay
         </button>
@@ -313,7 +313,7 @@ export const PlanInspectorDrawer: React.FC = () => {
             step={0.05}
             value={contextVector.x_data}
             onChange={(e) => applyWhatIf({ x_data: Number(e.target.value) })}
-            className="w-full accent-[#0F62FE]"
+            className="w-full accent-[#0F172A]"
           />
         </div>
       </div>

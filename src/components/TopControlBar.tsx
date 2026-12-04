@@ -10,7 +10,9 @@ import {
   Search,
   SlidersHorizontal,
   Undo2,
+  X,
 } from 'lucide-react';
+import { getTypeaheadSuggestions } from '../engine/nlpIntentEngine';
 import { useWebMorphStore } from '../store/useWebMorphStore';
 
 interface TopControlBarProps {
@@ -20,24 +22,6 @@ interface TopControlBarProps {
   onToggleSimulation: () => void;
 }
 
-const INTENT_SUGGESTIONS = [
-  {
-    label: 'Investigate failures',
-    text: "Investigate today's failed transactions",
-    description: 'Guided 4-step root-cause workflow',
-  },
-  {
-    label: 'Monitor incident',
-    text: 'Monitor during the incident',
-    description: 'Live incident triage board with action rail',
-  },
-  {
-    label: 'Weekly summary',
-    text: 'Weekly summary for the board',
-    description: 'Read-only executive briefing',
-  },
-];
-
 export const TopControlBar: React.FC<TopControlBarProps> = ({
   draftIntent,
   setDraftIntent,
@@ -46,11 +30,14 @@ export const TopControlBar: React.FC<TopControlBarProps> = ({
 }) => {
   const {
     contextVector,
+    investigationContext,
+    searchTextFilter,
     plan,
     undoStack,
     redoStack,
     inspectorOpen,
     setIntent,
+    clearClusterFilters,
     toggleAccessibility,
     undo,
     redo,
@@ -86,6 +73,8 @@ export const TopControlBar: React.FC<TopControlBarProps> = ({
     setSuggestionsOpen(false);
     setIntent(text, 'intent_suggestion');
   };
+
+  const liveSuggestions = getTypeaheadSuggestions(draftIntent);
 
   const minTarget = plan.density_controls.min_target_px;
 
@@ -151,7 +140,10 @@ export const TopControlBar: React.FC<TopControlBarProps> = ({
                 type="text"
                 value={draftIntent}
                 onFocus={() => setSuggestionsOpen(true)}
-                onChange={(e) => setDraftIntent(e.target.value)}
+                onChange={(e) => {
+                  setDraftIntent(e.target.value);
+                  setSuggestionsOpen(true);
+                }}
                 placeholder='Try: "Why is PayNova timing out?" or "Weekly summary for the board"'
                 aria-label="Operational intent input"
                 aria-expanded={suggestionsOpen}
@@ -168,30 +160,37 @@ export const TopControlBar: React.FC<TopControlBarProps> = ({
             </button>
           </form>
 
-          {suggestionsOpen && (
+          {suggestionsOpen && liveSuggestions.length > 0 && (
             <div
               role="listbox"
               aria-label="Intent suggestions"
               className="absolute left-0 right-14 top-full mt-1 z-40 rounded-[8px] bg-[#FFFFFF] ring-1 ring-[#E3E6EB] p-1"
             >
               <div className="px-2.5 py-1 text-[12px] font-medium text-[#475569]">
-                Suggested workflows
+                {draftIntent.trim().length >= 2 ? 'Matching entities & workflows' : 'Suggested workflows'}
               </div>
-              {INTENT_SUGGESTIONS.map((s) => (
+              {liveSuggestions.map((s) => (
                 <button
-                  key={s.label}
+                  key={s.id}
                   type="button"
                   role="option"
                   aria-selected={false}
-                  onClick={() => applySuggestion(s.text)}
+                  onClick={() => applySuggestion(s.query)}
                   className="w-full flex items-center justify-between gap-3 rounded-[4px] px-2.5 py-2 text-left hover:bg-[#F5F6F8]"
                 >
-                  <div>
-                    <div className="text-[13px] font-medium text-[#0F172A]">{s.text}</div>
-                    <div className="text-[12px] text-[#475569]">{s.description}</div>
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      <span className="rounded-[4px] bg-[#F0F2F5] px-1.5 py-0.5 text-[11px] font-medium text-[#475569] shrink-0">
+                        {s.category}
+                      </span>
+                      <span className="text-[13px] font-medium text-[#0F172A] truncate">
+                        {s.label}
+                      </span>
+                    </div>
+                    <div className="mt-0.5 text-[12px] text-[#475569] truncate">{s.description}</div>
                   </div>
                   <span className="text-[12px] font-medium text-[#0F62FE] shrink-0">
-                    {s.label}
+                    {s.playbookLabel}
                   </span>
                 </button>
               ))}
@@ -327,23 +326,56 @@ export const TopControlBar: React.FC<TopControlBarProps> = ({
           </button>
         </div>
 
-        {/* Quick-Prompt Chips Row */}
-        <div className="w-full flex flex-wrap items-center gap-1.5 pt-0.5 text-[12px]">
-          <span className="text-[#475569]">Quick prompts:</span>
-          {[
-            'Why is PayNova timing out?',
-            'Check Meridian Bank failures',
-            'Weekly summary for the board',
-          ].map((prompt) => (
-            <button
-              key={prompt}
-              type="button"
-              onClick={() => applySuggestion(prompt)}
-              className="rounded-full border border-[#E3E6EB] bg-[#F5F6F8] px-2.5 py-0.5 text-[#0F172A] hover:border-[#0F62FE] hover:bg-[#FFFFFF] transition-colors"
-            >
-              {prompt}
-            </button>
-          ))}
+        {/* Quick-Prompt Chips & Active Search Filter Pills Row */}
+        <div className="w-full flex flex-wrap items-center justify-between gap-2 pt-0.5 text-[12px]">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="text-[#475569]">Quick prompts:</span>
+            {[
+              'Why is PayNova timing out?',
+              'Check Meridian Bank failures',
+              'Weekly summary for the board',
+            ].map((prompt) => (
+              <button
+                key={prompt}
+                type="button"
+                onClick={() => applySuggestion(prompt)}
+                className="rounded-full border border-[#E3E6EB] bg-[#F5F6F8] px-2.5 py-0.5 text-[#0F172A] hover:border-[#0F62FE] hover:bg-[#FFFFFF] transition-colors"
+              >
+                {prompt}
+              </button>
+            ))}
+          </div>
+
+          {((investigationContext.cluster.provenance !== 'default' &&
+            investigationContext.cluster.value.refinement_chips.length > 0) ||
+            searchTextFilter.trim().length > 0) && (
+            <div className="flex flex-wrap items-center gap-1.5" data-testid="wm-header-filter-pills">
+              <span className="text-[#475569]">Active filters:</span>
+              {investigationContext.cluster.value.refinement_chips.map((chip) => (
+                <button
+                  key={chip}
+                  type="button"
+                  onClick={clearClusterFilters}
+                  title="Clear active search filter"
+                  className="inline-flex items-center gap-1 rounded-full border border-[#0F172A]/20 bg-[#0F172A] px-2.5 py-0.5 text-[11px] font-medium text-[#FFFFFF]"
+                >
+                  <span>{chip}</span>
+                  <X className="h-3 w-3" strokeWidth={1.75} />
+                </button>
+              ))}
+              {searchTextFilter.trim().length > 0 && (
+                <button
+                  type="button"
+                  onClick={clearClusterFilters}
+                  title="Clear text filter"
+                  className="inline-flex items-center gap-1 rounded-full border border-[#0F172A]/20 bg-[#0F172A] px-2.5 py-0.5 text-[11px] font-medium text-[#FFFFFF]"
+                >
+                  <span>Query: {searchTextFilter}</span>
+                  <X className="h-3 w-3" strokeWidth={1.75} />
+                </button>
+              )}
+            </div>
+          )}
         </div>
       </div>
     </header>

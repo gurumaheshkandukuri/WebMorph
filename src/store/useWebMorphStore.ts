@@ -391,6 +391,7 @@ interface WebMorphState {
   redoStack: InvestigationContext[];
   hoveredWidgetId: string | null;
   selectedTxnId: string | null;
+  searchTextFilter: string;
   inspectorOpen: boolean;
   parkedTrayOpen: boolean;
   compareModalOpen: boolean;
@@ -413,6 +414,7 @@ interface WebMorphState {
   selectCluster: (cluster: Partial<ClusterSelection>, provenance?: 'user' | 'auto') => void;
   addRefinementChip: (chip: string, gateway?: string, issuer?: string, errorCode?: string) => void;
   clearClusterFilters: () => void;
+  setSearchTextFilter: (q: string) => void;
   pinHypothesis: (hypId: HypothesisId) => void;
   confirmDiagnosis: () => void;
   selectFocusEvent: (event: { id: string; time: string; title: string } | null) => void;
@@ -487,6 +489,7 @@ export const useWebMorphStore = create<WebMorphState>((set, get) => {
     redoStack: [],
     hoveredWidgetId: null,
     selectedTxnId: null,
+    searchTextFilter: '',
     inspectorOpen: false,
     parkedTrayOpen: false,
     compareModalOpen: false,
@@ -529,6 +532,8 @@ export const useWebMorphStore = create<WebMorphState>((set, get) => {
         nextVec.playhead,
         parsed.extracted_filters
       );
+      const txnMatch = text.match(/\b(txn-[a-z0-9-]*)\b/i);
+      set({ searchTextFilter: txnMatch ? txnMatch[1] : '' });
       recompile(text, nextVec, nextInvCtx, trigger);
 
       if (parsed.playbook_id !== 'AMBIGUOUS' && parsed.confidence >= 0.6) {
@@ -778,9 +783,11 @@ export const useWebMorphStore = create<WebMorphState>((set, get) => {
 
     clearClusterFilters: () => {
       const resetCtx = buildInitialInvestigationContext(get().contextVector.playhead);
-      set({ investigationContext: resetCtx, selectedTxnId: null });
+      set({ investigationContext: resetCtx, selectedTxnId: null, searchTextFilter: '' });
       recompile(get().intentText, get().contextVector, resetCtx, 'clear_cluster_filters');
     },
+
+    setSearchTextFilter: (q) => set({ searchTextFilter: q }),
 
     pinHypothesis: (hypId) => {
       const currInv = get().investigationContext;
