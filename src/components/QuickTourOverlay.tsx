@@ -63,13 +63,15 @@ interface QuickTourOverlayProps {
 }
 
 interface SpotlightRect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  rx: number;
   cx: number;
   cy: number;
-  r: number;
-  top: number;
-  left: number;
-  width: number;
-  height: number;
+  circleR: number;
+  isCompact: boolean;
 }
 
 export const QuickTourOverlay: React.FC<QuickTourOverlayProps> = ({ isOpen, onClose }) => {
@@ -89,24 +91,50 @@ export const QuickTourOverlay: React.FC<QuickTourOverlayProps> = ({ isOpen, onCl
         return;
       }
       const box = el.getBoundingClientRect();
-      const cx = box.left + box.width / 2;
-      const cy = box.top + box.height / 2;
-      const r = Math.max(30, Math.min(180, Math.hypot(box.width, box.height) / 2 + 12));
-      setRect({
-        cx,
-        cy,
-        r,
-        top: box.top,
-        left: box.left,
-        width: box.width,
-        height: box.height,
-      });
+      const padX = 8;
+      const padY = 6;
+      const isCompact = box.width <= 190;
+      const circleR = Math.max(box.width, box.height) / 2 + 8;
+
+      if (isCompact && box.width <= 64) {
+        // Exact tight circle around icon buttons (e.g. Sound FX)
+        const d = circleR * 2;
+        setRect({
+          x: box.left + box.width / 2 - circleR,
+          y: box.top + box.height / 2 - circleR,
+          w: d,
+          h: d,
+          rx: circleR,
+          cx: box.left + box.width / 2,
+          cy: box.top + box.height / 2,
+          circleR,
+          isCompact: true,
+        });
+      } else {
+        // Tight pill around text buttons or rounded frame around wide bars
+        const w = box.width + padX * 2;
+        const h = box.height + padY * 2;
+        const rx = isCompact ? Math.round(h / 2) : 10;
+        setRect({
+          x: box.left - padX,
+          y: box.top - padY,
+          w,
+          h,
+          rx,
+          cx: box.left + box.width / 2,
+          cy: box.top + box.height / 2,
+          circleR: Math.max(26, Math.min(44, h / 2 + 6)),
+          isCompact,
+        });
+      }
     };
 
     measure();
+    const raf = window.requestAnimationFrame(measure);
     window.addEventListener('resize', measure);
     window.addEventListener('scroll', measure, true);
     return () => {
+      window.cancelAnimationFrame(raf);
       window.removeEventListener('resize', measure);
       window.removeEventListener('scroll', measure, true);
     };
@@ -123,6 +151,7 @@ export const QuickTourOverlay: React.FC<QuickTourOverlayProps> = ({ isOpen, onCl
           setStepIdx((i) => i + 1);
         } else {
           playSuccessChime(reducedMotion);
+          setStepIdx(0);
           onClose();
         }
       } else if (e.key === 'ArrowLeft' && stepIdx > 0) {
@@ -139,15 +168,19 @@ export const QuickTourOverlay: React.FC<QuickTourOverlayProps> = ({ isOpen, onCl
   const vw = typeof window !== 'undefined' ? window.innerWidth : 1440;
   const vh = typeof window !== 'undefined' ? window.innerHeight : 900;
 
-  const cardWidth = 340;
+  const cardWidth = 344;
   const cardLeft = rect
     ? Math.max(16, Math.min(vw - cardWidth - 16, rect.cx - cardWidth / 2))
     : Math.max(16, vw / 2 - cardWidth / 2);
   const cardTop = rect
-    ? rect.cy + rect.r + 220 < vh
-      ? rect.cy + rect.r + 18
-      : Math.max(16, rect.cy - rect.r - 210)
+    ? rect.y + rect.h + 225 < vh
+      ? rect.y + rect.h + 16
+      : Math.max(16, rect.y - 210)
     : Math.max(16, vh / 2 - 110);
+
+  const glideTransition = reducedMotion
+    ? { duration: 0.05 }
+    : { type: 'spring' as const, stiffness: 320, damping: 28, mass: 0.85 };
 
   return (
     <div
@@ -157,13 +190,25 @@ export const QuickTourOverlay: React.FC<QuickTourOverlayProps> = ({ isOpen, onCl
       data-testid="wm-quick-tour"
       className="fixed inset-0 z-50"
     >
-      {/* VLC-style Dimmed Backdrop with Circular Cutout Mask */}
+      {/* VLC-style Dimmed Backdrop with Precision Cutout Mask */}
       <svg className="fixed inset-0 h-full w-full pointer-events-auto" onClick={onClose}>
         <defs>
           <mask id="wm-tour-spotlight-mask">
             <rect x="0" y="0" width="100%" height="100%" fill="white" />
             {rect && (
-              <circle cx={rect.cx} cy={rect.cy} r={rect.r} fill="black" />
+              <motion.rect
+                initial={false}
+                animate={{
+                  x: rect.x,
+                  y: rect.y,
+                  width: rect.w,
+                  height: rect.h,
+                  rx: rect.rx,
+                  ry: rect.rx,
+                }}
+                transition={glideTransition}
+                fill="black"
+              />
             )}
           </mask>
         </defs>
@@ -172,38 +217,86 @@ export const QuickTourOverlay: React.FC<QuickTourOverlayProps> = ({ isOpen, onCl
           y="0"
           width="100%"
           height="100%"
-          fill="rgba(15, 23, 42, 0.52)"
+          fill="rgba(15, 23, 42, 0.54)"
           mask="url(#wm-tour-spotlight-mask)"
         />
       </svg>
 
-      {/* Animated Circle Spotlight Rings Around Focused Button */}
+      {/* Gliding Precision Spotlight Frame + Dual Pulse Ripples */}
       {rect && (
-        <div
+        <motion.div
           className="pointer-events-none fixed"
-          style={{
-            left: rect.cx - rect.r,
-            top: rect.cy - rect.r,
-            width: rect.r * 2,
-            height: rect.r * 2,
+          initial={false}
+          animate={{
+            left: rect.x,
+            top: rect.y,
+            width: rect.w,
+            height: rect.h,
+            borderRadius: rect.rx,
           }}
+          transition={glideTransition}
         >
-          <motion.div
-            key={`ring-inner-${currentStep.id}`}
-            initial={reducedMotion ? false : { scale: 0.85, opacity: 0 }}
-            animate={{ scale: 1, opacity: 1 }}
-            transition={{ duration: 0.25, ease: [0.2, 0, 0, 1] }}
-            className="h-full w-full rounded-full border-2 border-[#0F62FE]"
+          {/* Crisp Primary Ring */}
+          <div
+            style={{ borderRadius: rect.rx }}
+            className="h-full w-full border-2 border-[#0F62FE]"
           />
+
+          {/* Dual Expanding Ripple Waves */}
           {!reducedMotion && (
-            <motion.div
-              key={`ring-pulse-${currentStep.id}`}
-              animate={{ scale: [1, 1.14, 1], opacity: [0.75, 0.15, 0.75] }}
-              transition={{ duration: 1.7, repeat: Infinity, ease: 'easeInOut' }}
-              className="absolute inset-0 rounded-full border border-[#0F62FE]"
-            />
+            <>
+              <motion.div
+                key={`ripple-1-${currentStep.id}`}
+                initial={{ scale: 1, opacity: 0.8 }}
+                animate={{ scale: [1, 1.12, 1.2], opacity: [0.8, 0.35, 0] }}
+                transition={{ duration: 1.5, repeat: Infinity, ease: 'easeOut' }}
+                style={{ borderRadius: rect.rx }}
+                className="absolute -inset-1 border-2 border-[#0F62FE]"
+              />
+              <motion.div
+                key={`ripple-2-${currentStep.id}`}
+                initial={{ scale: 1, opacity: 0.7 }}
+                animate={{ scale: [1, 1.14, 1.24], opacity: [0.7, 0.25, 0] }}
+                transition={{
+                  duration: 1.5,
+                  delay: 0.75,
+                  repeat: Infinity,
+                  ease: 'easeOut',
+                }}
+                style={{ borderRadius: rect.rx }}
+                className="absolute -inset-1 border border-[#0F62FE]"
+              />
+            </>
           )}
-        </div>
+
+          {/* Rotating Precision Dashed Circle Reticle Centered on Target */}
+          {!reducedMotion && (
+            <motion.svg
+              key={`reticle-${currentStep.id}`}
+              width={rect.circleR * 2}
+              height={rect.circleR * 2}
+              viewBox={`0 0 ${rect.circleR * 2} ${rect.circleR * 2}`}
+              animate={{ rotate: 360 }}
+              transition={{ duration: 9, repeat: Infinity, ease: 'linear' }}
+              style={{
+                left: rect.w / 2 - rect.circleR,
+                top: rect.h / 2 - rect.circleR,
+              }}
+              className="absolute pointer-events-none"
+            >
+              <circle
+                cx={rect.circleR}
+                cy={rect.circleR}
+                r={rect.circleR - 2}
+                fill="none"
+                stroke="#0F62FE"
+                strokeWidth="1.5"
+                strokeDasharray="6 6"
+                strokeOpacity="0.65"
+              />
+            </motion.svg>
+          )}
+        </motion.div>
       )}
 
       {/* Judge-Friendly Tour Card */}
@@ -218,7 +311,9 @@ export const QuickTourOverlay: React.FC<QuickTourOverlayProps> = ({ isOpen, onCl
         <div className="flex items-center justify-between gap-2">
           <span className="inline-flex items-center gap-1.5 rounded-full bg-[#0F172A] px-2.5 py-0.5 text-[11px] font-medium text-[#F5F6F8]">
             <Compass className="h-3 w-3" strokeWidth={1.5} />
-            <span>{currentStep.badge}</span>
+            <span>
+              {stepIdx + 1}/{TOUR_STEPS.length} · {currentStep.badge}
+            </span>
           </span>
           <button
             type="button"
